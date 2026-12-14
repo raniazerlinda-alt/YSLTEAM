@@ -1,0 +1,173 @@
+{% extends 'base.html' %}
+
+{% block title %}Training History - IPD System{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h3 class="fw-bold mb-1">Training History</h3>
+            <p class="text-muted mb-0">Data peserta dari training yang telah selesai dilaksanakan</p>
+        </div>
+        <span class="badge {% if is_admin %}bg-success{% else %}bg-secondary{% endif %} px-3 py-2">
+            <i class="bi bi-person-badge me-1"></i> {{ 'HC ADMIN' if is_admin else 'USER' }}
+        </span>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    {% if is_admin %}
+    <div class="card shadow-sm border-0 mb-3">
+        <div class="card-body py-3">
+            <form action="{{ url_for('upload_history_excel') }}" method="POST" enctype="multipart/form-data"
+                  class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <label for="excelFileInput" class="btn btn-outline-secondary btn-sm mb-0">
+                        Choose File
+                    </label>
+                    <span id="chosenFileName" class="text-muted small">No file chosen</span>
+                    <input id="excelFileInput" type="file" name="excel_file" accept=".xlsx,.xls" class="d-none">
+                    <button type="submit" class="btn btn-primary btn-sm">
+                        <i class="bi bi-upload me-1"></i> Upload Excel
+                    </button>
+                </div>
+
+                <button type="submit" formaction="{{ url_for('delete_duplicate_history') }}" formmethod="POST"
+                        class="btn btn-danger btn-sm"
+                        onclick="return confirm('Hapus semua baris duplikat pada tabel Training History?');">
+                    <i class="bi bi-trash3 me-1"></i> Delete Duplicate
+                </button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table id="historyTable" class="table table-bordered table-striped align-middle w-100">
+                    <thead class="table-success">
+                        <tr>
+                            <th>NRP</th>
+                            <th>NAMA</th>
+                            <th>FUNGSI</th>
+                            <th>PENYELENGGARA</th>
+                            <th>LOKASI</th>
+                            <th>PELATIHAN</th>
+                            {% if is_admin %}
+                            <th class="text-center" style="width: 120px;">AKSI</th>
+                            {% endif %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in history_rows %}
+                        <tr>
+                            <td>{{ row.nrp or '' }}</td>
+                            <td>{{ row.nama or '' }}</td>
+                            <td>{{ row.fungsi or '-' }}</td>
+                            <td>{{ row.penyelenggara or '-' }}</td>
+                            <td>{{ row.lokasi or '-' }}</td>
+                            <td>{{ row.pelatihan or '-' }}</td>
+                            {% if is_admin %}
+                            <td class="text-center text-nowrap">
+                                <button type="button" class="btn btn-warning btn-sm"
+                                        data-bs-toggle="modal" data-bs-target="#editHistoryModal{{ row.id }}"
+                                        title="Edit">
+                                    <i class="bi bi-pencil-square"></i> Edit
+                                </button>
+                                <form action="{{ url_for('delete_history', id=row.id) }}" method="POST"
+                                      class="d-inline"
+                                      onsubmit="return confirm('Hapus baris data history ini?');">
+                                    <button type="submit" class="btn btn-danger btn-sm" title="Delete">
+                                        <i class="bi bi-trash"></i> Delete
+                                    </button>
+                                </form>
+                            </td>
+                            {% endif %}
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if is_admin %}
+    {% for row in history_rows %}
+    <div class="modal fade" id="editHistoryModal{{ row.id }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form action="{{ url_for('edit_history', id=row.id) }}" method="POST">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Edit Data Training History</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-2">
+                            <label class="form-label">NRP</label>
+                            <input type="text" name="nrp" class="form-control" value="{{ row.nrp or '' }}" placeholder="Isi NRP">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label">Nama</label>
+                            <input type="text" name="nama" class="form-control" value="{{ row.nama or '' }}" placeholder="Isi Nama Peserta">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label">Fungsi</label>
+                            <input type="text" name="fungsi" class="form-control" value="{{ row.fungsi or '-' }}">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label">Penyelenggara</label>
+                            <input type="text" name="penyelenggara" class="form-control" value="{{ row.penyelenggara or '-' }}">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label">Lokasi</label>
+                            <input type="text" name="lokasi" class="form-control" value="{{ row.lokasi or '-' }}">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label">Pelatihan</label>
+                            <input type="text" name="pelatihan" class="form-control" value="{{ row.pelatihan or '-' }}">
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-success">Simpan Perubahan</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const fileInput = document.getElementById('excelFileInput');
+    const fileLabel = document.getElementById('chosenFileName');
+    if (fileInput && fileLabel) {
+        fileInput.addEventListener('change', function () {
+            fileLabel.textContent = (fileInput.files && fileInput.files.length > 0)
+                ? fileInput.files[0].name
+                : 'No file chosen';
+        });
+    }
+
+    if (window.jQuery && $.fn.DataTable) {
+        $('#historyTable').DataTable({
+            pageLength: 10
+        });
+    }
+});
+</script>
+{% endblock %}
