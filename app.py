@@ -1,10 +1,16 @@
+import io
 import os
 from flask import Flask, render_template, request, redirect, url_for, flash, session
 from werkzeug.security import check_password_hash
 import mysql.connector
+import openpyxl
 
 app = Flask(__name__, template_folder='templates', static_folder='static')
 app.secret_key = os.getenv('SECRET_KEY', 'yslteam-secret-key-2026')
+
+
+def is_admin():
+    return str(session.get('role', '')).strip().upper() in ['HC ADMIN', 'ADMIN', 'STAF HCD', 'HCD']
 
 
 def get_db_connection():
@@ -23,8 +29,15 @@ def get_db_connection():
         return None
 
 
+def _add_column_if_missing(cursor, table_name, column_def):
+    try:
+        cursor.execute(f"ALTER TABLE {table_name} ADD COLUMN {column_def}")
+    except Exception:
+        pass
+
+
 def init_tables(conn):
-    """Memastikan tabel master_repository, feedback_training, & kolom biaya siap"""
+    """Memastikan tabel master_repository, feedback_training, training_history, & kolom tambahan siap"""
     cursor = conn.cursor()
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS master_repository (
@@ -38,7 +51,9 @@ def init_tables(conn):
             level_training VARCHAR(50) DEFAULT '-',
             id_level_training VARCHAR(50) DEFAULT '-',
             competency VARCHAR(150) DEFAULT '-',
-            id_competency_level VARCHAR(50) DEFAULT '-'
+            id_competency_level VARCHAR(50) DEFAULT '-',
+            penyelenggara VARCHAR(120) DEFAULT '-',
+            lokasi VARCHAR(120) DEFAULT '-'
         )
     """)
     cursor.execute("""
@@ -56,12 +71,70 @@ def init_tables(conn):
             tanggal_submit TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
-    try:
-        cursor.execute("ALTER TABLE list_training ADD COLUMN biaya DECIMAL(15,2) DEFAULT 0.00")
-    except Exception:
-        pass
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS training_history (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            source_training_id INT NULL,
+            nrp VARCHAR(50) DEFAULT '',
+            nama VARCHAR(150) DEFAULT '',
+            fungsi VARCHAR(120) DEFAULT '-',
+            penyelenggara VARCHAR(120) DEFAULT '-',
+            lokasi VARCHAR(120) DEFAULT '-',
+            pelatihan VARCHAR(255) DEFAULT '-',
+            batch VARCHAR(50) DEFAULT '-',
+            tanggal_selesai VARCHAR(50) DEFAULT '-',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    _add_column_if_missing(cursor, "master_repository", "penyelenggara VARCHAR(120) DEFAULT '-'")
+    _add_column_if_missing(cursor, "master_repository", "lokasi VARCHAR(120) DEFAULT '-'")
+    _add_column_if_missing(cursor, "list_training", "biaya DECIMAL(15,2) DEFAULT 0.00")
+    _add_column_if_missing(cursor, "list_training", "penyelenggara VARCHAR(120) DEFAULT '-'")
+    _add_column_if_missing(cursor, "list_training", "lokasi VARCHAR(120) DEFAULT '-'")
     conn.commit()
     cursor.close()
+
+
+def sync_completed_trainings_to_history(conn):
+    """Menyinkronkan data training yang sudah selesai ke tabel history dengan NRP & NAMA kosong."""
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute("""
+            SELECT * FROM list_training
+            WHERE LOWER(TRIM(COALESCE(STATUS_COE, ''))) IN ('selesai', 'completed', 'done', 'terlaksana')
+               OR (realisasi_selesai IS NOT NULL AND TRIM(realisasi_selesai) != '' AND TRIM(realisasi_selesai) != '-')
+               OR (realisasi_mulai IS NOT NULL AND TRIM(realisasi_mulai) != '' AND TRIM(realisasi_mulai) != '-' AND LOWER(TRIM(COALESCE(status_planning, ''))) = 'sesuai')
+            ORDER BY id DESC
+        """)
+        completed_rows = cursor.fetchall()
+
+        for row in completed_rows:
+            training_id = row.get('id')
+            cursor.execute("SELECT id FROM training_history WHERE source_training_id = %s LIMIT 1", (training_id,))
+            if cursor.fetchone():
+                continue
+
+            fungsi_val = row.get('fungsi') or '-'
+            penyelenggara_val = row.get('penyelenggara') or '-'
+            lokasi_val = row.get('lokasi') or '-'
+            pelatihan_val = row.get('nama_training') or row.get('nama') or row.get('kode_training') or '-'
+            batch_val = row.get('BATCH') or '-'
+            tgl_selesai_val = row.get('realisasi_selesai') or row.get('rencana_selesai') or '-'
+
+            # Jika belum ada baris peserta untuk training ini, buat baris dengan NRP & Nama kosong agar diisi sendiri
+            cursor.execute("""
+                INSERT INTO training_history
+                (source_training_id, nrp, nama, fungsi, penyelenggara, lokasi, pelatihan, batch, tanggal_selesai)
+                VALUES (%s, '', '', %s, %s, %s, %s, %s, %s)
+            """, (training_id, fungsi_val, penyelenggara_val, lokasi_val, pelatihan_val, batch_val, tgl_selesai_val))
+
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        print(f"Error syncing history: {e}")
+    finally:
+        cursor.close()
 
 
 @app.route('/', methods=['GET', 'POST'])
@@ -84,13 +157,11 @@ def login():
                 stored_pwd = str(user.get('password', ''))
                 db_role = str(user.get('role', '')).strip().lower()
 
-                # 1. Validasi password ketat (tanpa backdoor 'hcd')
                 if stored_pwd.startswith(('pbkdf2:', 'scrypt:')):
                     pwd_ok = check_password_hash(stored_pwd, password)
                 else:
                     pwd_ok = (stored_pwd == password and stored_pwd != '')
 
-                # 2. Validasi kesesuaian role yang dipilih dengan role di database
                 want_admin = selected_role in ['hc admin', 'staf hcd', 'admin', 'hcd']
                 is_admin_db = db_role in ['hc admin', 'staf hcd', 'admin', 'hcd']
 
@@ -219,8 +290,8 @@ def repository():
 
 @app.route('/add_master_repository', methods=['POST'])
 def add_master_repository():
-    if 'username' not in session or session.get('role') != 'HC ADMIN':
-        flash('Akses ditolak! Hanya HC Admin yang dapat menambah Master Repository.', 'danger')
+    if 'username' not in session or not is_admin():
+        flash('Akses ditolak! Hanya Admin yang dapat menambah Master Repository.', 'danger')
         return redirect(url_for('repository'))
 
     kode = request.form.get('kode_training', '').strip()
@@ -233,6 +304,8 @@ def add_master_repository():
     id_level_training = request.form.get('id_level_training', '-').strip() or '-'
     competency = request.form.get('competency', '-').strip() or '-'
     id_competency_level = request.form.get('id_competency_level', '-').strip() or '-'
+    penyelenggara = request.form.get('penyelenggara', '-').strip() or '-'
+    lokasi = request.form.get('lokasi', '-').strip() or '-'
 
     redirect_to = request.form.get('redirect_to', 'repository')
 
@@ -248,12 +321,12 @@ def add_master_repository():
 
             sql = """
                 INSERT INTO master_repository
-                (kode_training, nama_training, fungsi, id_fungsi, level_posisi, id_level_posisi, level_training, id_level_training, competency, id_competency_level)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                (kode_training, nama_training, fungsi, id_fungsi, level_posisi, id_level_posisi, level_training, id_level_training, competency, id_competency_level, penyelenggara, lokasi)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """
             cursor.execute(
                 sql,
-                (kode, nama, fungsi, id_fungsi, level_posisi, id_level_posisi, level_training, id_level_training, competency, id_competency_level)
+                (kode, nama, fungsi, id_fungsi, level_posisi, id_level_posisi, level_training, id_level_training, competency, id_competency_level, penyelenggara, lokasi)
             )
             conn.commit()
             flash(f'Master Training Baru ({kode} - {nama}) berhasil disimpan!', 'success')
@@ -269,14 +342,16 @@ def add_master_repository():
 
 @app.route('/add_training', methods=['POST'])
 def add_training():
-    if 'username' not in session or session.get('role') != 'HC ADMIN':
-        flash('Akses ditolak! Hanya HC Admin yang dapat menambah Batch COE.', 'danger')
+    if 'username' not in session or not is_admin():
+        flash('Akses ditolak! Hanya Admin yang dapat menambah Batch COE.', 'danger')
         return redirect(url_for('dashboard'))
 
     kode = request.form.get('kode_training', '').strip()
     rencana_mulai = request.form.get('rencana_mulai', '-').strip() or '-'
     rencana_selesai = request.form.get('rencana_selesai', '-').strip() or '-'
     partisipan = request.form.get('partisipan', '0').strip()
+    penyelenggara_input = request.form.get('penyelenggara', '').strip()
+    lokasi_input = request.form.get('lokasi', '').strip()
     pic = request.form.get('pic', '-').strip() or '-'
     biaya = request.form.get('biaya', '0').strip() or '0'
 
@@ -295,6 +370,8 @@ def add_training():
                 level_training = master.get('level_training', '-')
                 competency = master.get('competency', '-')
                 id_comp = master.get('id_competency_level', '-')
+                penyelenggara = penyelenggara_input or master.get('penyelenggara') or '-'
+                lokasi = lokasi_input or master.get('lokasi') or '-'
             else:
                 cursor.execute("SELECT * FROM list_training WHERE kode_training = %s LIMIT 1", (kode,))
                 master = cursor.fetchone() or {}
@@ -304,6 +381,8 @@ def add_training():
                 level_training = master.get('level_training') or '-'
                 competency = master.get('competency') or '-'
                 id_comp = master.get('id_comp') or '-'
+                penyelenggara = penyelenggara_input or master.get('penyelenggara') or '-'
+                lokasi = lokasi_input or master.get('lokasi') or '-'
 
             cursor.execute("SELECT MAX(CAST(`no` AS UNSIGNED)) as max_no FROM list_training")
             row_no = cursor.fetchone()
@@ -315,12 +394,12 @@ def add_training():
 
             sql = """
                 INSERT INTO list_training
-                (`no`, kode_training, nama_training, nama, fungsi, level_posisi, level_training, competency, id_comp, BATCH, STATUS_COE, rencana_mulai, rencana_selesai, partisipan, PIC, status_planning, biaya)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'Pending', %s, %s, %s, %s, 'Belum Realisasi', %s)
+                (`no`, kode_training, nama_training, nama, fungsi, level_posisi, level_training, competency, id_comp, BATCH, STATUS_COE, rencana_mulai, rencana_selesai, partisipan, penyelenggara, lokasi, PIC, status_planning, biaya)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'Pending', %s, %s, %s, %s, %s, %s, 'Belum Realisasi', %s)
             """
             cursor.execute(
                 sql,
-                (next_no, kode, nama, nama, fungsi, level_posisi, level_training, competency, id_comp, batch_code, rencana_mulai, rencana_selesai, partisipan, pic, biaya)
+                (next_no, kode, nama, nama, fungsi, level_posisi, level_training, competency, id_comp, batch_code, rencana_mulai, rencana_selesai, partisipan, penyelenggara, lokasi, pic, biaya)
             )
             conn.commit()
             flash('Penjadwalan Batch COE Baru berhasil ditambahkan!', 'success')
@@ -336,8 +415,8 @@ def add_training():
 
 @app.route('/edit_training/<int:id>', methods=['POST'])
 def edit_training(id):
-    if 'username' not in session or session.get('role') != 'HC ADMIN':
-        flash('Akses ditolak! Hanya HC Admin yang dapat mengubah jadwal.', 'danger')
+    if 'username' not in session or not is_admin():
+        flash('Akses ditolak! Hanya Admin yang dapat mengubah jadwal.', 'danger')
         return redirect(url_for('dashboard'))
 
     rencana_mulai = request.form.get('rencana_mulai', '').strip() or '-'
@@ -345,6 +424,9 @@ def edit_training(id):
     realisasi_mulai = request.form.get('realisasi_mulai', '').strip() or '-'
     realisasi_selesai = request.form.get('realisasi_selesai', '').strip() or '-'
     status_coe = request.form.get('status_coe', 'Pending')
+    penyelenggara = request.form.get('penyelenggara', '').strip() or '-'
+    lokasi = request.form.get('lokasi', '').strip() or '-'
+    pic = request.form.get('pic', '').strip() or '-'
     biaya = request.form.get('biaya', '0').strip() or '0'
 
     if realisasi_mulai != '-' and realisasi_mulai != '':
@@ -357,15 +439,17 @@ def edit_training(id):
 
     conn = get_db_connection()
     if conn:
+        init_tables(conn)
         cursor = conn.cursor()
         try:
             cursor.execute("""
                 UPDATE list_training
-                SET rencana_mulai=%s, rencana_selesai=%s, realisasi_mulai=%s, realisasi_selesai=%s, STATUS_COE=%s, status_planning=%s, biaya=%s
+                SET rencana_mulai=%s, rencana_selesai=%s, realisasi_mulai=%s, realisasi_selesai=%s, STATUS_COE=%s, status_planning=%s, penyelenggara=%s, lokasi=%s, PIC=%s, biaya=%s
                 WHERE id=%s
-            """, (rencana_mulai, rencana_selesai, realisasi_mulai, realisasi_selesai, status_coe, status_planning, biaya, id))
+            """, (rencana_mulai, rencana_selesai, realisasi_mulai, realisasi_selesai, status_coe, status_planning, penyelenggara, lokasi, pic, biaya, id))
             conn.commit()
-            flash('Perubahan jadwal & biaya berhasil disimpan!', 'success')
+            sync_completed_trainings_to_history(conn)
+            flash('Perubahan jadwal, penyelenggara, lokasi & biaya berhasil disimpan!', 'success')
         except Exception as e:
             conn.rollback()
             flash(f'Gagal memperbarui jadwal: {str(e)}', 'danger')
@@ -378,8 +462,8 @@ def edit_training(id):
 
 @app.route('/delete_training/<int:id>', methods=['POST'])
 def delete_training(id):
-    if 'username' not in session or session.get('role') != 'HC ADMIN':
-        flash('Akses ditolak! Hanya HC Admin yang dapat menghapus data.', 'danger')
+    if 'username' not in session or not is_admin():
+        flash('Akses ditolak! Hanya Admin yang dapat menghapus data.', 'danger')
         return redirect(url_for('dashboard'))
 
     conn = get_db_connection()
@@ -395,6 +479,237 @@ def delete_training(id):
             cursor.close()
             conn.close()
     return redirect(url_for('dashboard'))
+
+
+@app.route('/history')
+def history():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+
+    history_rows = []
+    conn = get_db_connection()
+    if conn:
+        init_tables(conn)
+        if is_admin():
+            sync_completed_trainings_to_history(conn)
+        cursor = conn.cursor(dictionary=True)
+        try:
+            cursor.execute("SELECT * FROM training_history ORDER BY id DESC")
+            history_rows = cursor.fetchall()
+        except Exception as e:
+            print(f"Error fetching history: {e}")
+        finally:
+            cursor.close()
+            conn.close()
+
+    return render_template(
+        'history.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        history_rows=history_rows,
+        is_admin=is_admin()
+    )
+
+
+@app.route('/history/edit/<int:id>', methods=['POST'])
+def edit_history(id):
+    if 'username' not in session or not is_admin():
+        flash('Akses ditolak! Hanya Admin yang dapat mengedit data history.', 'danger')
+        return redirect(url_for('history'))
+
+    nrp = request.form.get('nrp', '').strip()
+    nama = request.form.get('nama', '').strip()
+    fungsi = request.form.get('fungsi', '-').strip() or '-'
+    penyelenggara = request.form.get('penyelenggara', '-').strip() or '-'
+    lokasi = request.form.get('lokasi', '-').strip() or '-'
+    pelatihan = request.form.get('pelatihan', '-').strip() or '-'
+
+    conn = get_db_connection()
+    if conn:
+        init_tables(conn)
+        cursor = conn.cursor()
+        try:
+            cursor.execute("""
+                UPDATE training_history
+                SET nrp=%s, nama=%s, fungsi=%s, penyelenggara=%s, lokasi=%s, pelatihan=%s
+                WHERE id=%s
+            """, (nrp, nama, fungsi, penyelenggara, lokasi, pelatihan, id))
+            conn.commit()
+            flash('Data peserta pada Training History berhasil diperbarui.', 'success')
+        except Exception as e:
+            conn.rollback()
+            flash(f'Gagal mengedit data history: {str(e)}', 'danger')
+        finally:
+            cursor.close()
+            conn.close()
+
+    return redirect(url_for('history'))
+
+
+@app.route('/history/delete/<int:id>', methods=['POST'])
+def delete_history(id):
+    if 'username' not in session or not is_admin():
+        flash('Akses ditolak! Hanya Admin yang dapat menghapus data history.', 'danger')
+        return redirect(url_for('history'))
+
+    conn = get_db_connection()
+    if conn:
+        init_tables(conn)
+        cursor = conn.cursor()
+        try:
+            cursor.execute("DELETE FROM training_history WHERE id=%s", (id,))
+            conn.commit()
+            flash('Data pada Training History berhasil dihapus.', 'success')
+        except Exception as e:
+            conn.rollback()
+            flash(f'Gagal menghapus data history: {str(e)}', 'danger')
+        finally:
+            cursor.close()
+            conn.close()
+
+    return redirect(url_for('history'))
+
+
+@app.route('/history/upload-excel', methods=['POST'])
+def upload_history_excel():
+    if 'username' not in session or not is_admin():
+        flash('Akses ditolak! Hanya Admin yang dapat mengunggah Excel History.', 'danger')
+        return redirect(url_for('history'))
+
+    file = request.files.get('excel_file')
+    if not file or not file.filename:
+        flash('Pilih file Excel (.xlsx) terlebih dahulu.', 'warning')
+        return redirect(url_for('history'))
+
+    conn = get_db_connection()
+    if not conn:
+        flash('Koneksi database gagal.', 'danger')
+        return redirect(url_for('history'))
+
+    init_tables(conn)
+    cursor = conn.cursor()
+    inserted_count = 0
+    try:
+        wb = openpyxl.load_workbook(io.BytesIO(file.read()), data_only=True)
+        ws = wb.active
+
+        rows_iter = ws.iter_rows(values_only=True)
+        header_row = next(rows_iter, None)
+        if not header_row:
+            flash('File Excel kosong.', 'warning')
+            return redirect(url_for('history'))
+
+        headers = [str(h or '').strip().lower() for h in header_row]
+
+        def find_col(*candidates):
+            for idx, h in enumerate(headers):
+                for c in candidates:
+                    if c in h:
+                        return idx
+            return None
+
+        idx_nrp = find_col('nrp', 'nip')
+        idx_nama = find_col('nama', 'peserta', 'name')
+        idx_fungsi = find_col('fungsi', 'departemen', 'dept', 'divisi')
+        idx_penyelenggara = find_col('penyelenggara', 'provider', 'vendor')
+        idx_lokasi = find_col('lokasi', 'location', 'site')
+        idx_pelatihan = find_col('pelatihan', 'training', 'judul', 'course')
+
+        for r in rows_iter:
+            if not r or all(v is None or str(v).strip() == '' for v in r):
+                continue
+
+            def get_val(idx, default=''):
+                if idx is None or idx >= len(r) or r[idx] is None:
+                    return default
+                return str(r[idx]).strip()
+
+            nrp_val = get_val(idx_nrp, '')
+            nama_val = get_val(idx_nama, '')
+            fungsi_val = get_val(idx_fungsi, '-') or '-'
+            penyelenggara_val = get_val(idx_penyelenggara, '-') or '-'
+            lokasi_val = get_val(idx_lokasi, '-') or '-'
+            pelatihan_val = get_val(idx_pelatihan, '-') or '-'
+
+            cursor.execute("""
+                INSERT INTO training_history
+                (nrp, nama, fungsi, penyelenggara, lokasi, pelatihan)
+                VALUES (%s, %s, %s, %s, %s, %s)
+            """, (nrp_val, nama_val, fungsi_val, penyelenggara_val, lokasi_val, pelatihan_val))
+            inserted_count += 1
+
+        conn.commit()
+        flash(f'{inserted_count} baris data berhasil diunggah ke Training History.', 'success')
+    except Exception as e:
+        conn.rollback()
+        flash(f'Gagal memproses file Excel: {str(e)}', 'danger')
+    finally:
+        cursor.close()
+        conn.close()
+
+    return redirect(url_for('history'))
+
+
+@app.route('/history/delete-duplicate', methods=['POST'])
+def delete_duplicate_history():
+    if 'username' not in session or not is_admin():
+        flash('Akses ditolak! Hanya Admin yang dapat menghapus data duplikat.', 'danger')
+        return redirect(url_for('history'))
+
+    conn = get_db_connection()
+    if not conn:
+        flash('Koneksi database gagal.', 'danger')
+        return redirect(url_for('history'))
+
+    init_tables(conn)
+    cursor = conn.cursor(dictionary=True)
+    deleted_count = 0
+    try:
+        cursor.execute("""
+            SELECT id,
+                   LOWER(TRIM(COALESCE(nrp, ''))) AS k_nrp,
+                   LOWER(TRIM(COALESCE(nama, ''))) AS k_nama,
+                   LOWER(TRIM(COALESCE(fungsi, ''))) AS k_fungsi,
+                   LOWER(TRIM(COALESCE(penyelenggara, ''))) AS k_penyelenggara,
+                   LOWER(TRIM(COALESCE(lokasi, ''))) AS k_lokasi,
+                   LOWER(TRIM(COALESCE(pelatihan, ''))) AS k_pelatihan
+            FROM training_history
+            ORDER BY id ASC
+        """)
+        all_rows = cursor.fetchall()
+        seen_keys = set()
+        ids_to_delete = []
+
+        for row in all_rows:
+            key = (
+                row['k_nrp'],
+                row['k_nama'],
+                row['k_fungsi'],
+                row['k_penyelenggara'],
+                row['k_lokasi'],
+                row['k_pelatihan']
+            )
+            if key in seen_keys:
+                ids_to_delete.append(row['id'])
+            else:
+                seen_keys.add(key)
+
+        if ids_to_delete:
+            placeholders = ','.join(['%s'] * len(ids_to_delete))
+            del_cursor = conn.cursor()
+            del_cursor.execute(f"DELETE FROM training_history WHERE id IN ({placeholders})", tuple(ids_to_delete))
+            deleted_count = del_cursor.rowcount
+            del_cursor.close()
+            conn.commit()
+
+        flash(f'Delete Duplicate selesai: {deleted_count} baris duplikat dihapus.', 'info')
+    except Exception as e:
+        conn.rollback()
+        flash(f'Gagal menghapus data duplikat: {str(e)}', 'danger')
+    finally:
+        cursor.close()
+        conn.close()
+
+    return redirect(url_for('history'))
 
 
 @app.route('/eki')
@@ -433,19 +748,6 @@ def idp():
         page_title='IDP',
         page_subtitle='Individual Development Plan',
         active_menu='idp'
-    )
-
-
-@app.route('/history')
-def history():
-    if 'username' not in session:
-        return redirect(url_for('login'))
-    return render_template(
-        'module_placeholder.html',
-        username=session.get('user_name', 'Haikal Kent'),
-        page_title='History Training',
-        page_subtitle='Riwayat Pelatihan Karyawan',
-        active_menu='history'
     )
 
 
