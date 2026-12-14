@@ -1,480 +1,525 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Integrated Database Training - IPD System</title>
-    <!-- Bootstrap 5 CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <!-- Bootstrap Icons -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
-    <style>
-        body { font-family: 'Segoe UI', Arial, sans-serif; background-color: #f4f6f9; font-size: 11px; }
-        
-        .sidebar { width: 220px; position: fixed; top: 0; bottom: 0; left: 0; background-color: #ffffff; border-right: 1px solid #e5e9f0; z-index: 100; padding: 15px 10px; display: flex; flex-direction: column; justify-content: space-between; }
-        .sidebar-brand { font-size: 24px; font-weight: 800; text-align: center; margin-bottom: 20px; }
-        .sidebar-brand .text-i { color: #1b5e20; }
-        .sidebar-brand .text-p { color: #2e7d32; }
-        .sidebar-brand .text-d { color: #4caf50; }
-        
-        .sidebar-menu { list-style: none; padding: 0; margin: 0; }
-        .sidebar-menu li { margin-bottom: 4px; }
-        .sidebar-menu li a { display: flex; align-items: center; padding: 8px 12px; color: #495057; text-decoration: none; font-size: 11px; font-weight: 600; border-radius: 6px; }
-        .sidebar-menu li a i { font-size: 15px; margin-right: 10px; color: #2e7d32; width: 20px; text-align: center; }
-        .sidebar-menu li a:hover { background-color: #e8f5e9; color: #1b5e20; }
-        .sidebar-menu li a.active { background-color: #c8e6c9; color: #1b5e20; font-weight: 700; }
-        
-        .btn-logout-sidebar { width: 100%; border: 1px solid #dc3545; color: #dc3545; background: #fff; padding: 6px; border-radius: 6px; font-weight: 600; font-size: 11px; text-align: center; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 6px; }
-        .btn-logout-sidebar:hover { background-color: #dc3545; color: #fff; }
+import os
+from flask import Flask, render_template, request, redirect, url_for, flash, session
+from werkzeug.security import check_password_hash
+import mysql.connector
 
-        .main-container { margin-left: 220px; padding: 15px 20px; }
-        
-        .header-section { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-        .title-text { font-size: 16px; font-weight: bold; color: #1b5e20; }
-        .sub-title { font-size: 10px; color: #666; }
-        
-        .simulation-banner { background-color: #e8f5e9; color: #1b5e20; padding: 6px 12px; font-size: 10px; border-radius: 4px; border: 1px solid #c8e6c9; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
-        
-        .table-custom { font-size: 10px; border-collapse: collapse; background: white; }
-        .table-custom th, .table-custom td { padding: 6px 8px; vertical-align: middle; border: 1px solid #dee2e6; }
-        
-        .header-repo { background-color: #e8f4f8 !important; color: #000; font-weight: bold; text-align: center; }
-        .header-coe { background-color: #fff8e7 !important; color: #000; font-weight: bold; text-align: center; }
-        .header-eval { background-color: #e8f8f0 !important; color: #000; font-weight: bold; text-align: center; }
-        .header-action { background-color: #212529 !important; color: #fff; font-weight: bold; text-align: center; }
-        
-        .badge-status-green { background-color: #198754; color: white; border-radius: 12px; padding: 3px 10px; font-size: 9px; font-weight: normal; }
-        .badge-status-blue { background-color: #0d6efd; color: white; border-radius: 12px; padding: 3px 10px; font-size: 9px; font-weight: normal; }
-        .badge-status-grey { background-color: #6c757d; color: white; border-radius: 12px; padding: 3px 10px; font-size: 9px; font-weight: normal; }
-        .badge-status-red { background-color: #dc3545; color: white; border-radius: 12px; padding: 3px 10px; font-size: 9px; font-weight: normal; }
-        .badge-status-orange { background-color: #ffc107; color: #000; border-radius: 12px; padding: 3px 10px; font-size: 9px; font-weight: normal; }
+app = Flask(__name__, template_folder='templates', static_folder='static')
+app.secret_key = os.getenv('SECRET_KEY', 'yslteam-secret-key-2026')
 
-        .btn-action-edit { background-color: #ffc107; border: none; color: #000; font-size: 9px; padding: 3px 6px; border-radius: 3px; display: block; width: 100%; margin-bottom: 3px; font-weight: 500; text-align: center; text-decoration: none; }
-        .btn-action-delete { background-color: #dc3545; border: none; color: #fff; font-size: 9px; padding: 3px 6px; border-radius: 3px; display: block; width: 100%; text-align: center; }
-        .btn-action-feedback { background-color: #198754; border: none; color: #fff; font-size: 9px; padding: 3px 6px; border-radius: 3px; display: block; width: 100%; text-align: center; text-decoration: none; }
-        
-        .modal-header-yellow { background-color: #ffc107; color: #000; font-weight: bold; }
-        .modal-header-green { background-color: #198754; color: white; }
-    </style>
-</head>
-<body>
 
-    <!-- Sidebar IPD System -->
-    <div class="sidebar">
-        <div>
-            <div class="sidebar-brand">
-                <span class="text-i">I</span><span class="text-p">P</span><span class="text-d">D</span>
-            </div>
-            <ul class="sidebar-menu">
-                <li><a href="{{ url_for('home') }}"><i class="bi bi-house-door-fill"></i> HOME</a></li>
-                <li><a href="#"><i class="bi bi-mortarboard-fill"></i> EKI</a></li>
-                <li><a href="#"><i class="bi bi-file-earmark-text-fill"></i> ONE SHEET PROFILE</a></li>
-                <li><a href="#"><i class="bi bi-display"></i> IDP</a></li>
-                <li><a href="#" class="active"><i class="bi bi-hdd-stack-fill"></i> INTEGRATED DATABASE TRAINING</a></li>
-                <li><a href="#"><i class="bi bi-clock-history"></i> HISTORY</a></li>
-                <li><a href="#"><i class="bi bi-plus-circle-fill"></i> MASTER & SET UP</a></li>
-                <li><a href="{{ url_for('repository') }}"><i class="bi bi-folder-fill"></i> REPOSITORY (MASTER)</a></li>
-                <li><a href="#"><i class="bi bi-calendar-event-fill"></i> COE</a></li>
-                <li><a href="#"><i class="bi bi-archive-fill"></i> COMPETENCY DIRECTORY</a></li>
-                <li><a href="#"><i class="bi bi-diagram-3-fill"></i> COMPETENCY MATRIX</a></li>
-                <li><a href="#"><i class="bi bi-calculator-fill"></i> RESUME COE</a></li>
-            </ul>
-        </div>
-        <div>
-            <a href="{{ url_for('logout') }}" class="btn-logout-sidebar">
-                <i class="bi bi-box-arrow-right"></i> Logout
-            </a>
-        </div>
-    </div>
+def get_db_connection():
+    try:
+        conn = mysql.connector.connect(
+            host=os.getenv('MYSQLHOST', 'metro.proxy.rlwy.net'),
+            user=os.getenv('MYSQLUSER', 'root'),
+            password=os.getenv('MYSQLPASSWORD', 'zcpfSAJevVOUTOlxEVSXPFnUJyoQgmkW'),
+            database=os.getenv('MYSQLDATABASE', 'railway'),
+            port=int(os.getenv('MYSQLPORT', 25400)),
+            connection_timeout=5
+        )
+        return conn
+    except Exception as e:
+        print(f"Database error: {e}")
+        return None
 
-    <!-- Main Container -->
-    <div class="main-container">
-        <!-- Header Bar -->
-        <div class="header-section">
-            <div>
-                <span class="title-text">Integrated Database Training</span>
-                <div class="sub-title">Integrasi Repository Training, COE Schedule, Evaluasi Planning & Feedback Karyawan</div>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-                {% if session.get('role') == 'HC ADMIN' %}
-                <button class="btn btn-sm btn-success py-1" data-bs-toggle="modal" data-bs-target="#addTrainingModal" style="font-size: 10px;">
-                    <i class="bi bi-plus-circle me-1"></i> Penjadwalan Batch COE Baru
-                </button>
-                {% endif %}
-                <span class="badge {% if session.get('role') == 'HC ADMIN' %}bg-success{% else %}bg-secondary{% endif %} px-2 py-1" style="font-size: 10px;">
-                    <i class="bi bi-person-fill"></i> {{ session.get('role', 'USER') }}
-                </span>
-            </div>
-        </div>
 
-        <!-- Simulation Banner -->
-        <div class="simulation-banner">
-            <div><i class="bi bi-info-circle-fill me-1"></i> <b>MODE SIMULASI:</b> Data yang ditampilkan adalah dummy data terenkripsi untuk pengujian prototipe IPD System (Tahun Operasional: 2026).</div>
-            <span class="badge bg-success text-white" style="font-size: 9px;">Data Simulasi</span>
-        </div>
+def init_tables(conn):
+    """Memastikan tabel master_repository, feedback_training, & kolom biaya siap"""
+    cursor = conn.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS master_repository (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            kode_training VARCHAR(50) UNIQUE NOT NULL,
+            nama_training VARCHAR(255) NOT NULL,
+            fungsi VARCHAR(100) DEFAULT '-',
+            id_fungsi VARCHAR(50) DEFAULT '-',
+            level_posisi VARCHAR(50) DEFAULT '-',
+            id_level_posisi VARCHAR(50) DEFAULT '-',
+            level_training VARCHAR(50) DEFAULT '-',
+            id_level_training VARCHAR(50) DEFAULT '-',
+            competency VARCHAR(150) DEFAULT '-',
+            id_competency_level VARCHAR(50) DEFAULT '-'
+        )
+    """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS feedback_training (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            training_id INT NOT NULL,
+            kode_training VARCHAR(50),
+            nama_training VARCHAR(255),
+            batch VARCHAR(50),
+            nama_peserta VARCHAR(100),
+            rating INT DEFAULT 5,
+            materi_rating INT DEFAULT 5,
+            fasilitas_rating INT DEFAULT 5,
+            komentar TEXT,
+            tanggal_submit TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    try:
+        cursor.execute("ALTER TABLE list_training ADD COLUMN biaya DECIMAL(15,2) DEFAULT 0.00")
+    except Exception:
+        pass
+    conn.commit()
+    cursor.close()
 
-        <!-- Alert Notification -->
-        {% with messages = get_flashed_messages(with_categories=true) %}
-          {% if messages %}
-            {% for category, message in messages %}
-              <div class="alert alert-{{ category }} alert-dismissible fade show py-2 mb-2" role="alert" style="font-size: 10px;">
-                {{ message }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-              </div>
-            {% endfor %}
-          {% endif %}
-        {% endwith %}
 
-        <!-- Main Data Table -->
-        <div class="table-responsive mb-4">
-            <table class="table table-custom table-bordered table-hover align-middle">
-                <thead>
-                    <tr>
-                        <th colspan="8" class="header-repo">MASTER REPOSITORY TRAINING</th>
-                        <th colspan="{% if session.get('role') == 'HC ADMIN' %}8{% else %}7{% endif %}" class="header-coe">COE SCHEDULE & REALISASI (2026)</th>
-                        <th colspan="2" class="header-eval">EVALUASI PLANNING</th>
-                        <th rowspan="2" class="header-action" style="width: 95px;">ACTION</th>
-                    </tr>
-                    <tr class="bg-light text-center" style="font-size: 9px;">
-                        <th>KODE</th>
-                        <th>FUNGSI</th>
-                        <th>LEVEL POSISI</th>
-                        <th>LEVEL TRAINING</th>
-                        <th>NAMA TRAINING</th>
-                        <th>COMPETENCY</th>
-                        <th>ID COMP</th>
-                        <th>BATCH</th>
-                        <th>STATUS COE</th>
-                        <th>RENCANA MULAI</th>
-                        <th>RENCANA SELESAI</th>
-                        <th>REALISASI MULAI</th>
-                        <th>REALISASI SELESAI</th>
-                        <th>PARTISIPAN</th>
-                        <th>PIC</th>
-                        {% if session.get('role') == 'HC ADMIN' %}
-                        <th class="bg-warning text-dark">BIAYA (IDR)</th>
-                        {% endif %}
-                        <th>STATUS PLANNING</th>
-                        <th>HASIL EVALUASI</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for item in trainings %}
-                    <tr>
-                        <td class="fw-bold text-success">{{ item.kode_training or item.KODE or '-' }}</td>
-                        <td>{{ item.fungsi or item.FUNGSI or '-' }}</td>
-                        <td>{{ item.level_posisi or item.LEVEL_POSISI or '-' }}</td>
-                        <td>{{ item.level_training or item.LEVEL_TRAINING or '-' }}</td>
-                        <td>{{ item.nama_training or item.nama or item.NAMA_TRAINING or '-' }}</td>
-                        <td>{{ item.competency or item.COMPETENCY or '-' }}</td>
-                        <td>{{ item.id_comp or item.ID_COMP or '-' }}</td>
-                        <td>{{ item.BATCH or item.batch or '-' }}</td>
-                        <td class="text-center">
-                            <span class="badge {% if item.STATUS_COE == 'Approved' or item.STATUS_COE == 'Selesai' %}badge-status-green{% elif item.STATUS_COE == 'Proses' %}badge-status-blue{% else %}badge-status-grey{% endif %}">
-                                {{ item.STATUS_COE or 'Pending' }}
-                            </span>
-                        </td>
-                        <td>{{ item.rencana_mulai or '-' }}</td>
-                        <td>{{ item.rencana_selesai or '-' }}</td>
-                        <td>{{ item.realisasi_mulai or '-' }}</td>
-                        <td>{{ item.realisasi_selesai or '-' }}</td>
-                        <td class="text-center">{{ item.partisipan or 0 }}</td>
-                        <td>{{ item.PIC or item.pic or '-' }}</td>
-                        
-                        {% if session.get('role') == 'HC ADMIN' %}
-                        <td class="fw-bold text-end">Rp {{ "{:,.0f}".format(item.biaya or 0) }}</td>
-                        {% endif %}
+@app.route('/', methods=['GET', 'POST'])
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    if request.method == 'POST':
+        username = request.form.get('username', '').strip()
+        password = request.form.get('password', '')
+        selected_role = request.form.get('role', 'user').strip().lower()
 
-                        <td class="text-center">
-                            <small>{{ item.status_planning or 'Belum Realisasi' }}</small>
-                        </td>
-                        <td class="text-center">
-                            <span class="badge {% if item.status_planning == 'Tidak Sesuai (Rescheduled)' %}badge-status-red{% elif item.status_planning == 'Sesuai' %}badge-status-green{% else %}badge-status-orange{% endif %}">
-                                {{ item.status_planning or 'Belum Realisasi' }}
-                            </span>
-                        </td>
+        conn = get_db_connection()
+        if conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute("SELECT * FROM users WHERE username = %s", (username,))
+            user = cursor.fetchone()
+            cursor.close()
+            conn.close()
 
-                        <td class="text-center">
-                            <!-- TOMBOL BERI FEEDBACK HANYA MUNCUL UNTUK USER -->
-                            {% if session.get('role') != 'HC ADMIN' %}
-                            <button class="btn-action-feedback mb-1" data-bs-toggle="modal" data-bs-target="#feedbackModal{{ item.id }}">
-                                <i class="bi bi-chat-left-text-fill"></i> Feedback
-                            </button>
-                            {% endif %}
+            if user:
+                stored_pwd = str(user.get('password', ''))
+                db_role = str(user.get('role', '')).strip().lower()
 
-                            <!-- TOMBOL EDIT & HAPUS HANYA UNTUK HC ADMIN -->
-                            {% if session.get('role') == 'HC ADMIN' %}
-                            <button class="btn-action-edit" data-bs-toggle="modal" data-bs-target="#editModal{{ item.id }}">
-                                <i class="bi bi-pencil-square"></i> Edit
-                            </button>
-                            <form action="{{ url_for('delete_training', id=item.id) }}" method="POST" onsubmit="return confirm('Yakin ingin menghapus data ini?');">
-                                <button type="submit" class="btn-action-delete">
-                                    <i class="bi bi-trash"></i> Hapus
-                                </button>
-                            </form>
-                            {% endif %}
+                # 1. Validasi password ketat (tanpa backdoor 'hcd')
+                if stored_pwd.startswith(('pbkdf2:', 'scrypt:')):
+                    pwd_ok = check_password_hash(stored_pwd, password)
+                else:
+                    pwd_ok = (stored_pwd == password and stored_pwd != '')
 
-                            <!-- MODAL FORM FEEDBACK TRAINING (FOR USER) -->
-                            {% if session.get('role') != 'HC ADMIN' %}
-                            <div class="modal fade text-start" id="feedbackModal{{ item.id }}" tabindex="-1" aria-hidden="true">
-                                <div class="modal-dialog modal-dialog-centered" style="max-width: 500px;">
-                                    <div class="modal-content">
-                                        <form action="{{ url_for('submit_feedback') }}" method="POST">
-                                            <input type="hidden" name="training_id" value="{{ item.id }}">
-                                            <input type="hidden" name="kode_training" value="{{ item.kode_training or item.KODE }}">
-                                            <input type="hidden" name="nama_training" value="{{ item.nama_training or item.nama or item.NAMA_TRAINING }}">
-                                            <input type="hidden" name="batch" value="{{ item.BATCH or item.batch }}">
+                # 2. Validasi kesesuaian role yang dipilih dengan role di database
+                want_admin = selected_role in ['hc admin', 'staf hcd', 'admin', 'hcd']
+                is_admin_db = db_role in ['hc admin', 'staf hcd', 'admin', 'hcd']
 
-                                            <div class="modal-header modal-header-green py-2 px-3 d-flex justify-content-between align-items-center">
-                                                <h6 class="modal-title fw-bold fs-7 mb-0 text-white">
-                                                    <i class="bi bi-star-fill me-1"></i> Form Feedback Evaluation Training
-                                                </h6>
-                                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-                                            </div>
-                                            
-                                            <div class="modal-body p-3" style="font-size: 11px;">
-                                                <div class="mb-3 p-2 bg-light rounded border">
-                                                    <div class="fw-bold text-success">{{ item.kode_training or item.KODE }} - {{ item.nama_training or item.nama or item.NAMA_TRAINING }}</div>
-                                                    <small class="text-muted">Batch: {{ item.BATCH or item.batch or 'B001' }}</small>
-                                                </div>
+                if pwd_ok:
+                    if want_admin != is_admin_db:
+                        flash('Role yang dipilih tidak sesuai dengan hak akses akun ini!', 'danger')
+                        return render_template('login.html')
 
-                                                <div class="mb-2">
-                                                    <label class="form-label mb-1 fw-bold">Nama Peserta Evaluator:</label>
-                                                    <input type="text" name="nama_peserta" class="form-control form-control-sm" value="{{ session.get('username') }}" required>
-                                                </div>
+                    session.clear()
+                    session['user_id'] = user.get('id')
+                    session['username'] = user.get('username')
+                    session['user_name'] = "Haikal Kent" if username.lower() == 'haikal' else user.get('username')
+                    session['role'] = 'HC ADMIN' if is_admin_db else 'USER'
+                    return redirect(url_for('home'))
 
-                                                <div class="row g-2 mb-2">
-                                                    <div class="col-4">
-                                                        <label class="form-label mb-1">Rating Instruktur:</label>
-                                                        <select name="rating" class="form-select form-select-sm">
-                                                            <option value="5">5 - Sangat Baik</option>
-                                                            <option value="4">4 - Baik</option>
-                                                            <option value="3">3 - Cukup</option>
-                                                            <option value="2">2 - Kurang</option>
-                                                        </select>
-                                                    </div>
-                                                    <div class="col-4">
-                                                        <label class="form-label mb-1">Rating Materi:</label>
-                                                        <select name="materi_rating" class="form-select form-select-sm">
-                                                            <option value="5">5 - Sangat Baik</option>
-                                                            <option value="4">4 - Baik</option>
-                                                            <option value="3">3 - Cukup</option>
-                                                            <option value="2">2 - Kurang</option>
-                                                        </select>
-                                                    </div>
-                                                    <div class="col-4">
-                                                        <label class="form-label mb-1">Rating Fasilitas:</label>
-                                                        <select name="fasilitas_rating" class="form-select form-select-sm">
-                                                            <option value="5">5 - Sangat Baik</option>
-                                                            <option value="4">4 - Baik</option>
-                                                            <option value="3">3 - Cukup</option>
-                                                            <option value="2">2 - Kurang</option>
-                                                        </select>
-                                                    </div>
-                                                </div>
+        flash('Invalid Username or Password', 'danger')
 
-                                                <div class="mb-2">
-                                                    <label class="form-label mb-1 fw-bold">Komentar & Saran Perbaikan:</label>
-                                                    <textarea name="komentar" class="form-control form-control-sm" rows="3" placeholder="Tuliskan pengalaman & evaluasi setelah mengikuti training ini..."></textarea>
-                                                </div>
-                                            </div>
+    return render_template('login.html')
 
-                                            <div class="modal-footer py-2 px-3 bg-light">
-                                                <button type="button" class="btn btn-secondary btn-sm px-3" data-bs-dismiss="modal">Batal</button>
-                                                <button type="submit" class="btn btn-success btn-sm px-3">Kirim Feedback</button>
-                                            </div>
-                                        </form>
-                                    </div>
-                                </div>
-                            </div>
-                            {% endif %}
 
-                            <!-- MODAL EDIT FOR HC ADMIN -->
-                            {% if session.get('role') == 'HC ADMIN' %}
-                            <div class="modal fade text-start" id="editModal{{ item.id }}" tabindex="-1" aria-hidden="true">
-                                <div class="modal-dialog modal-dialog-centered" style="max-width: 500px;">
-                                    <div class="modal-content">
-                                        <form action="{{ url_for('edit_training', id=item.id) }}" method="POST">
-                                            <div class="modal-header modal-header-yellow py-2 px-3 d-flex justify-content-between align-items-center">
-                                                <h6 class="modal-title fw-bold fs-7 mb-0">
-                                                    <i class="bi bi-calendar-event me-1"></i> Edit & Reschedule Jadwal Training
-                                                </h6>
-                                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                                            </div>
-                                            
-                                            <div class="modal-body p-3" style="font-size: 11px;">
-                                                <div class="row g-2 mb-2">
-                                                    <div class="col-6">
-                                                        <label class="form-label mb-1 text-muted">Rencana Mulai:</label>
-                                                        <input type="date" name="rencana_mulai" class="form-control form-control-sm" value="{{ item.rencana_mulai if item.rencana_mulai != '-' else '' }}">
-                                                    </div>
-                                                    <div class="col-6">
-                                                        <label class="form-label mb-1 text-muted">Rencana Selesai:</label>
-                                                        <input type="date" name="rencana_selesai" class="form-control form-control-sm" value="{{ item.rencana_selesai if item.rencana_selesai != '-' else '' }}">
-                                                    </div>
-                                                </div>
+@app.route('/home')
+def home():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+    return render_template('home.html', username=session.get('user_name', 'Haikal Kent'))
 
-                                                <div class="row g-2 mb-2">
-                                                    <div class="col-6">
-                                                        <label class="form-label mb-1 fw-bold text-success">Realisasi Mulai:</label>
-                                                        <input type="date" name="realisasi_mulai" class="form-control form-control-sm" value="{{ item.realisasi_mulai if item.realisasi_mulai != '-' else '' }}">
-                                                    </div>
-                                                    <div class="col-6">
-                                                        <label class="form-label mb-1 fw-bold text-success">Realisasi Selesai:</label>
-                                                        <input type="date" name="realisasi_selesai" class="form-control form-control-sm" value="{{ item.realisasi_selesai if item.realisasi_selesai != '-' else '' }}">
-                                                    </div>
-                                                </div>
 
-                                                <div class="row g-2 mb-3">
-                                                    <div class="col-6">
-                                                        <label class="form-label mb-1 text-muted">Status COE:</label>
-                                                        <select name="status_coe" class="form-select form-select-sm">
-                                                            <option value="Pending" {% if item.STATUS_COE == 'Pending' %}selected{% endif %}>Pending</option>
-                                                            <option value="Proses" {% if item.STATUS_COE == 'Proses' %}selected{% endif %}>Proses</option>
-                                                            <option value="Approved" {% if item.STATUS_COE == 'Approved' %}selected{% endif %}>Approved</option>
-                                                            <option value="Completed" {% if item.STATUS_COE == 'Completed' or item.STATUS_COE == 'Selesai' %}selected{% endif %}>Completed</option>
-                                                        </select>
-                                                    </div>
-                                                    <div class="col-6">
-                                                        <label class="form-label mb-1 fw-bold text-dark">Biaya Training (IDR):</label>
-                                                        <input type="number" name="biaya" class="form-control form-control-sm" value="{{ item.biaya or 0 }}">
-                                                    </div>
-                                                </div>
-                                            </div>
+@app.route('/dashboard')
+def dashboard():
+    if 'username' not in session:
+        return redirect(url_for('login'))
 
-                                            <div class="modal-footer py-2 px-3 bg-light">
-                                                <button type="button" class="btn btn-secondary btn-sm px-3" data-bs-dismiss="modal">Batal</button>
-                                                <button type="submit" class="btn btn-success btn-sm px-3">Simpan Perubahan</button>
-                                            </div>
-                                        </form>
-                                    </div>
-                                </div>
-                            </div>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% else %}
-                    <tr>
-                        <td colspan="19" class="text-center py-4">Belum ada data training yang tersedia.</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+    trainings = []
+    repositories = []
+    feedbacks = []
+    conn = get_db_connection()
+    if conn:
+        init_tables(conn)
+        cursor = conn.cursor(dictionary=True)
+        try:
+            cursor.execute("SELECT * FROM list_training ORDER BY id DESC")
+            trainings = cursor.fetchall()
 
-        <!-- TABEL REKAPITULASI FEEDBACK TRAINING (HANYA DITAMPILKAN UNTUK HC ADMIN UNTUK MEMANTAU RESPONSE USER) -->
-        {% if session.get('role') == 'HC ADMIN' %}
-        <div class="card border-0 shadow-sm mt-4">
-            <div class="card-header bg-success text-white py-2 d-flex justify-content-between align-items-center">
-                <h6 class="mb-0 fw-bold"><i class="bi bi-chat-square-quote-fill me-2"></i> Rekapitulasi Hasil Feedback & Evaluasi Training (Dari User)</h6>
-                <span class="badge bg-white text-success fw-bold">{{ feedbacks|length }} Respon Masuk</span>
-            </div>
-            <div class="card-body p-0">
-                <div class="table-responsive">
-                    <table class="table table-striped table-hover align-middle mb-0" style="font-size: 10px;">
-                        <thead class="table-light">
-                            <tr>
-                                <th>NAMA PESERTA</th>
-                                <th>KODE & NAMA TRAINING</th>
-                                <th>BATCH</th>
-                                <th class="text-center">INST RATING</th>
-                                <th class="text-center">MATERI RATING</th>
-                                <th class="text-center">FASILITAS RATING</th>
-                                <th>KOMENTAR & EVALUASI</th>
-                                <th>TANGGAL SUBMIT</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for fb in feedbacks %}
-                            <tr>
-                                <td class="fw-bold text-dark"><i class="bi bi-person-circle me-1 text-success"></i> {{ fb.nama_peserta }}</td>
-                                <td><b>{{ fb.kode_training }}</b> - {{ fb.nama_training }}</td>
-                                <td><span class="badge bg-secondary">{{ fb.batch }}</span></td>
-                                <td class="text-center text-warning fw-bold"><i class="bi bi-star-fill me-1"></i>{{ fb.rating }}/5</td>
-                                <td class="text-center text-warning fw-bold"><i class="bi bi-star-fill me-1"></i>{{ fb.materi_rating }}/5</td>
-                                <td class="text-center text-warning fw-bold"><i class="bi bi-star-fill me-1"></i>{{ fb.fasilitas_rating }}/5</td>
-                                <td><em>"{{ fb.komentar or '-' }}"</em></td>
-                                <td class="text-muted">{{ fb.tanggal_submit }}</td>
-                            </tr>
-                            {% else %}
-                            <tr>
-                                <td colspan="8" class="text-center py-3 text-muted">Belum ada feedback yang dikirimkan oleh peserta.</td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-        {% endif %}
-    </div>
+            cursor.execute("SELECT * FROM master_repository ORDER BY kode_training ASC")
+            repositories = cursor.fetchall()
 
-    <!-- MODAL PENJADWALAN BATCH COE BARU (HANYA UNTUK HC ADMIN) -->
-    {% if session.get('role') == 'HC ADMIN' %}
-    <div class="modal fade" id="addTrainingModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-md">
-            <div class="modal-content">
-                <div class="modal-header modal-header-green py-2">
-                    <h6 class="modal-title fw-bold"><i class="bi bi-plus-circle me-1"></i> Penjadwalan Batch COE Baru</h6>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body p-3">
-                    <form action="{{ url_for('add_training') }}" method="POST">
-                        <div class="mb-3">
-                            <label class="form-label fw-bold">Pilih Training (Repository Master):</label>
-                            <select class="form-select form-select-sm" name="kode_training" required>
-                                <option value="">-- Pilih Training --</option>
-                                {% if repositories %}
-                                    {% for item in repositories %}
-                                    <option value="{{ item.kode_training }}">
-                                        {{ item.kode_training }} - {{ item.nama_training }}
-                                    </option>
-                                    {% endfor %}
-                                {% else %}
-                                    {% for item in trainings %}
-                                    <option value="{{ item.kode_training or item.KODE }}">
-                                        {{ item.kode_training or item.KODE }} - {{ item.nama_training or item.nama or item.NAMA_TRAINING }}
-                                    </option>
-                                    {% endfor %}
-                                {% endif %}
-                            </select>
-                        </div>
+            cursor.execute("SELECT * FROM feedback_training ORDER BY id DESC")
+            feedbacks = cursor.fetchall()
+        except Exception as e:
+            print(f"Error fetching data: {e}")
+        finally:
+            cursor.close()
+            conn.close()
 
-                        <div class="row g-2 mb-3">
-                            <div class="col-md-6">
-                                <label class="form-label">Rencana Tanggal Mulai:</label>
-                                <input type="date" name="rencana_mulai" class="form-control form-control-sm" required>
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label">Rencana Tanggal Selesai:</label>
-                                <input type="date" name="rencana_selesai" class="form-control form-control-sm" required>
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label">Jumlah Partisipan:</label>
-                                <input type="number" name="partisipan" class="form-control form-control-sm" placeholder="20" required>
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label">PIC Training:</label>
-                                <input type="text" name="pic" class="form-control form-control-sm" placeholder="Nama PIC" required>
-                            </div>
-                            <div class="col-md-12">
-                                <label class="form-label fw-bold text-dark">Anggaran / Biaya Training (IDR):</label>
-                                <input type="number" name="biaya" class="form-control form-control-sm" placeholder="Contoh: 15000000" required>
-                            </div>
-                        </div>
+    return render_template(
+        'dashboard.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        trainings=trainings,
+        repositories=repositories,
+        feedbacks=feedbacks
+    )
 
-                        <div class="text-end mt-4">
-                            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
-                            <button type="submit" class="btn btn-success btn-sm">Simpan Batch COE</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </div>
-    </div>
-    {% endif %}
 
-    <!-- Bootstrap 5 JS -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-</body>
-</html>
+@app.route('/submit_feedback', methods=['POST'])
+def submit_feedback():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+
+    training_id = request.form.get('training_id')
+    kode_training = request.form.get('kode_training')
+    nama_training = request.form.get('nama_training')
+    batch = request.form.get('batch')
+    nama_peserta = request.form.get('nama_peserta', session.get('user_name', 'Haikal Kent'))
+    rating = request.form.get('rating', 5)
+    materi_rating = request.form.get('materi_rating', 5)
+    fasilitas_rating = request.form.get('fasilitas_rating', 5)
+    komentar = request.form.get('komentar', '')
+
+    conn = get_db_connection()
+    if conn:
+        init_tables(conn)
+        cursor = conn.cursor()
+        try:
+            sql = """
+                INSERT INTO feedback_training
+                (training_id, kode_training, nama_training, batch, nama_peserta, rating, materi_rating, fasilitas_rating, komentar)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """
+            cursor.execute(
+                sql,
+                (training_id, kode_training, nama_training, batch, nama_peserta, rating, materi_rating, fasilitas_rating, komentar)
+            )
+            conn.commit()
+            flash('Terima kasih! Feedback training berhasil dikirim.', 'success')
+        except Exception as e:
+            conn.rollback()
+            flash(f'Gagal mengirim feedback: {str(e)}', 'danger')
+        finally:
+            cursor.close()
+            conn.close()
+
+    return redirect(url_for('dashboard'))
+
+
+@app.route('/repository')
+def repository():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+
+    repositories = []
+    conn = get_db_connection()
+    if conn:
+        init_tables(conn)
+        cursor = conn.cursor(dictionary=True)
+        try:
+            cursor.execute("SELECT * FROM master_repository ORDER BY id DESC")
+            repositories = cursor.fetchall()
+        except Exception as e:
+            print(f"Error fetching repository: {e}")
+        finally:
+            cursor.close()
+            conn.close()
+
+    return render_template('repository.html', username=session.get('user_name', 'Haikal Kent'), repositories=repositories)
+
+
+@app.route('/add_master_repository', methods=['POST'])
+def add_master_repository():
+    if 'username' not in session or session.get('role') != 'HC ADMIN':
+        flash('Akses ditolak! Hanya HC Admin yang dapat menambah Master Repository.', 'danger')
+        return redirect(url_for('repository'))
+
+    kode = request.form.get('kode_training', '').strip()
+    nama = request.form.get('nama_training', '').strip()
+    fungsi = request.form.get('fungsi', '-').strip() or '-'
+    id_fungsi = request.form.get('id_fungsi', '-').strip() or '-'
+    level_posisi = request.form.get('level_posisi', '-').strip() or '-'
+    id_level_posisi = request.form.get('id_level_posisi', '-').strip() or '-'
+    level_training = request.form.get('level_training', '-').strip() or '-'
+    id_level_training = request.form.get('id_level_training', '-').strip() or '-'
+    competency = request.form.get('competency', '-').strip() or '-'
+    id_competency_level = request.form.get('id_competency_level', '-').strip() or '-'
+
+    redirect_to = request.form.get('redirect_to', 'repository')
+
+    conn = get_db_connection()
+    if conn:
+        init_tables(conn)
+        cursor = conn.cursor(dictionary=True)
+        try:
+            cursor.execute("SELECT kode_training FROM master_repository WHERE kode_training = %s", (kode,))
+            if cursor.fetchone():
+                flash(f'Gagal menyimpan: Kode Training "{kode}" sudah terdaftar!', 'warning')
+                return redirect(url_for(redirect_to))
+
+            sql = """
+                INSERT INTO master_repository
+                (kode_training, nama_training, fungsi, id_fungsi, level_posisi, id_level_posisi, level_training, id_level_training, competency, id_competency_level)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """
+            cursor.execute(
+                sql,
+                (kode, nama, fungsi, id_fungsi, level_posisi, id_level_posisi, level_training, id_level_training, competency, id_competency_level)
+            )
+            conn.commit()
+            flash(f'Master Training Baru ({kode} - {nama}) berhasil disimpan!', 'success')
+        except Exception as e:
+            conn.rollback()
+            flash(f'Gagal menyimpan Master Repository: {str(e)}', 'danger')
+        finally:
+            cursor.close()
+            conn.close()
+
+    return redirect(url_for(redirect_to))
+
+
+@app.route('/add_training', methods=['POST'])
+def add_training():
+    if 'username' not in session or session.get('role') != 'HC ADMIN':
+        flash('Akses ditolak! Hanya HC Admin yang dapat menambah Batch COE.', 'danger')
+        return redirect(url_for('dashboard'))
+
+    kode = request.form.get('kode_training', '').strip()
+    rencana_mulai = request.form.get('rencana_mulai', '-').strip() or '-'
+    rencana_selesai = request.form.get('rencana_selesai', '-').strip() or '-'
+    partisipan = request.form.get('partisipan', '0').strip()
+    pic = request.form.get('pic', '-').strip() or '-'
+    biaya = request.form.get('biaya', '0').strip() or '0'
+
+    conn = get_db_connection()
+    if conn:
+        init_tables(conn)
+        cursor = conn.cursor(dictionary=True)
+        try:
+            cursor.execute("SELECT * FROM master_repository WHERE kode_training = %s LIMIT 1", (kode,))
+            master = cursor.fetchone()
+
+            if master:
+                nama = master.get('nama_training', '-')
+                fungsi = master.get('fungsi', '-')
+                level_posisi = master.get('level_posisi', '-')
+                level_training = master.get('level_training', '-')
+                competency = master.get('competency', '-')
+                id_comp = master.get('id_competency_level', '-')
+            else:
+                cursor.execute("SELECT * FROM list_training WHERE kode_training = %s LIMIT 1", (kode,))
+                master = cursor.fetchone() or {}
+                nama = master.get('nama_training') or master.get('nama') or '-'
+                fungsi = master.get('fungsi') or '-'
+                level_posisi = master.get('level_posisi') or '-'
+                level_training = master.get('level_training') or '-'
+                competency = master.get('competency') or '-'
+                id_comp = master.get('id_comp') or '-'
+
+            cursor.execute("SELECT MAX(CAST(`no` AS UNSIGNED)) as max_no FROM list_training")
+            row_no = cursor.fetchone()
+            next_no = (row_no['max_no'] + 1) if (row_no and row_no.get('max_no')) else 1
+
+            cursor.execute("SELECT COUNT(*) as total FROM list_training WHERE kode_training = %s", (kode,))
+            count_res = cursor.fetchone()
+            batch_code = f"B{(count_res['total'] + 1):03d}" if count_res else "B001"
+
+            sql = """
+                INSERT INTO list_training
+                (`no`, kode_training, nama_training, nama, fungsi, level_posisi, level_training, competency, id_comp, BATCH, STATUS_COE, rencana_mulai, rencana_selesai, partisipan, PIC, status_planning, biaya)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'Pending', %s, %s, %s, %s, 'Belum Realisasi', %s)
+            """
+            cursor.execute(
+                sql,
+                (next_no, kode, nama, nama, fungsi, level_posisi, level_training, competency, id_comp, batch_code, rencana_mulai, rencana_selesai, partisipan, pic, biaya)
+            )
+            conn.commit()
+            flash('Penjadwalan Batch COE Baru berhasil ditambahkan!', 'success')
+        except Exception as e:
+            conn.rollback()
+            flash(f'ERROR DATABASE: {str(e)}', 'danger')
+        finally:
+            cursor.close()
+            conn.close()
+
+    return redirect(url_for('dashboard'))
+
+
+@app.route('/edit_training/<int:id>', methods=['POST'])
+def edit_training(id):
+    if 'username' not in session or session.get('role') != 'HC ADMIN':
+        flash('Akses ditolak! Hanya HC Admin yang dapat mengubah jadwal.', 'danger')
+        return redirect(url_for('dashboard'))
+
+    rencana_mulai = request.form.get('rencana_mulai', '').strip() or '-'
+    rencana_selesai = request.form.get('rencana_selesai', '').strip() or '-'
+    realisasi_mulai = request.form.get('realisasi_mulai', '').strip() or '-'
+    realisasi_selesai = request.form.get('realisasi_selesai', '').strip() or '-'
+    status_coe = request.form.get('status_coe', 'Pending')
+    biaya = request.form.get('biaya', '0').strip() or '0'
+
+    if realisasi_mulai != '-' and realisasi_mulai != '':
+        if realisasi_mulai == rencana_mulai:
+            status_planning = 'Sesuai'
+        else:
+            status_planning = 'Tidak Sesuai (Rescheduled)'
+    else:
+        status_planning = 'Belum Realisasi'
+
+    conn = get_db_connection()
+    if conn:
+        cursor = conn.cursor()
+        try:
+            cursor.execute("""
+                UPDATE list_training
+                SET rencana_mulai=%s, rencana_selesai=%s, realisasi_mulai=%s, realisasi_selesai=%s, STATUS_COE=%s, status_planning=%s, biaya=%s
+                WHERE id=%s
+            """, (rencana_mulai, rencana_selesai, realisasi_mulai, realisasi_selesai, status_coe, status_planning, biaya, id))
+            conn.commit()
+            flash('Perubahan jadwal & biaya berhasil disimpan!', 'success')
+        except Exception as e:
+            conn.rollback()
+            flash(f'Gagal memperbarui jadwal: {str(e)}', 'danger')
+        finally:
+            cursor.close()
+            conn.close()
+
+    return redirect(url_for('dashboard'))
+
+
+@app.route('/delete_training/<int:id>', methods=['POST'])
+def delete_training(id):
+    if 'username' not in session or session.get('role') != 'HC ADMIN':
+        flash('Akses ditolak! Hanya HC Admin yang dapat menghapus data.', 'danger')
+        return redirect(url_for('dashboard'))
+
+    conn = get_db_connection()
+    if conn:
+        cursor = conn.cursor()
+        try:
+            cursor.execute("DELETE FROM list_training WHERE id=%s", (id,))
+            conn.commit()
+            flash('Data training berhasil dihapus!', 'danger')
+        except Exception as e:
+            flash(f'Error Delete: {str(e)}', 'danger')
+        finally:
+            cursor.close()
+            conn.close()
+    return redirect(url_for('dashboard'))
+
+
+@app.route('/eki')
+def eki():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+    return render_template(
+        'module_placeholder.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        page_title='EKI',
+        page_subtitle='Evaluasi Kinerja Individu',
+        active_menu='eki'
+    )
+
+
+@app.route('/one-sheet-profile')
+def one_sheet_profile():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+    return render_template(
+        'module_placeholder.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        page_title='One Sheet Profile',
+        page_subtitle='Profil Ringkas Karyawan',
+        active_menu='one_sheet_profile'
+    )
+
+
+@app.route('/idp')
+def idp():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+    return render_template(
+        'module_placeholder.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        page_title='IDP',
+        page_subtitle='Individual Development Plan',
+        active_menu='idp'
+    )
+
+
+@app.route('/history')
+def history():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+    return render_template(
+        'module_placeholder.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        page_title='History Training',
+        page_subtitle='Riwayat Pelatihan Karyawan',
+        active_menu='history'
+    )
+
+
+@app.route('/master-setup')
+def master_setup():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+    return render_template(
+        'module_placeholder.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        page_title='Master & Set Up',
+        page_subtitle='Pengaturan Data Master Sistem IPD',
+        active_menu='master_setup'
+    )
+
+
+@app.route('/coe')
+def coe():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+    return render_template(
+        'module_placeholder.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        page_title='COE',
+        page_subtitle='Calendar of Event Training',
+        active_menu='coe'
+    )
+
+
+@app.route('/competency-directory')
+def competency_directory():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+    return render_template(
+        'module_placeholder.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        page_title='Competency Directory',
+        page_subtitle='Kamus Kompetensi Perusahaan',
+        active_menu='competency_directory'
+    )
+
+
+@app.route('/competency-matrix')
+def competency_matrix():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+    return render_template(
+        'module_placeholder.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        page_title='Competency Matrix',
+        page_subtitle='Matriks Kompetensi per Jabatan & Level',
+        active_menu='competency_matrix'
+    )
+
+
+@app.route('/resume-coe')
+def resume_coe():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+    return render_template(
+        'module_placeholder.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        page_title='Resume COE',
+        page_subtitle='Ringkasan Anggaran & Realisasi COE',
+        active_menu='resume_coe'
+    )
+
+
+@app.route('/logout')
+def logout():
+    session.clear()
+    return redirect(url_for('login'))
+
+
+if __name__ == '__main__':
+    port = int(os.getenv('PORT', 5001))
+    app.run(host='0.0.0.0', port=port)
