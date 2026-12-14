@@ -1,1 +1,27 @@
+{% extends 'base.html' %}
 
+{% block title %}{{ page_title or 'Modul' }} - IPD System{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h3 class="fw-bold mb-1">{{ page_title or 'Modul' }}</h3>
+            <p class="text-muted mb-0">{{ page_subtitle or 'Halaman modul sistem IPD' }}</p>
+        </div>
+        <span class="badge bg-secondary">{{ username or 'User' }}</span>
+    </div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body p-4">
+            <h5 class="card-title mb-2">Halaman {{ page_title or 'Modul' }}</h5>
+            <p class="text-muted mb-3">
+                Navigasi menu untuk <strong>{{ page_title or 'Modul' }}</strong> sudah terhubung. Fitur detail modul ini siap dikembangkan lebih lanjut.
+            </p>
+            <a href="{{ url_for('home') }}" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-arrow-left me-1"></i> Kembali ke Home
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}
