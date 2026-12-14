@@ -11,17 +11,17 @@
             </a>
         </div>
         <div class="nav-item">
-            <a href="#" class="nav-link">
+            <a href="{{ url_for('eki') }}" class="nav-link {% if request.endpoint == 'eki' %}active{% endif %}">
                 <i class="bi bi-mortarboard-fill"></i> EKI
             </a>
         </div>
         <div class="nav-item">
-            <a href="#" class="nav-link">
+            <a href="{{ url_for('one_sheet_profile') }}" class="nav-link {% if request.endpoint == 'one_sheet_profile' %}active{% endif %}">
                 <i class="bi bi-file-earmark-text-fill"></i> ONE SHEET PROFILE
             </a>
         </div>
         <div class="nav-item">
-            <a href="#" class="nav-link">
+            <a href="{{ url_for('idp') }}" class="nav-link {% if request.endpoint == 'idp' %}active{% endif %}">
                 <i class="bi bi-display"></i> IDP
             </a>
         </div>
@@ -31,12 +31,12 @@
             </a>
         </div>
         <div class="nav-item">
-            <a href="#" class="nav-link">
+            <a href="{{ url_for('history') }}" class="nav-link {% if request.endpoint == 'history' %}active{% endif %}">
                 <i class="bi bi-clock-history"></i> HISTORY
             </a>
         </div>
         <div class="nav-item">
-            <a href="#" class="nav-link">
+            <a href="{{ url_for('master_setup') }}" class="nav-link {% if request.endpoint == 'master_setup' %}active{% endif %}">
                 <i class="bi bi-plus-circle-fill"></i> MASTER &amp; SET UP
             </a>
         </div>
@@ -46,22 +46,22 @@
             </a>
         </div>
         <div class="nav-item">
-            <a href="#" class="nav-link">
+            <a href="{{ url_for('coe') }}" class="nav-link {% if request.endpoint == 'coe' %}active{% endif %}">
                 <i class="bi bi-calendar-event-fill"></i> COE
             </a>
         </div>
         <div class="nav-item">
-            <a href="#" class="nav-link">
+            <a href="{{ url_for('competency_directory') }}" class="nav-link {% if request.endpoint == 'competency_directory' %}active{% endif %}">
                 <i class="bi bi-archive-fill"></i> COMPETENCY DIRECTORY
             </a>
         </div>
         <div class="nav-item">
-            <a href="#" class="nav-link">
+            <a href="{{ url_for('competency_matrix') }}" class="nav-link {% if request.endpoint == 'competency_matrix' %}active{% endif %}">
                 <i class="bi bi-diagram-3-fill"></i> COMPETENCY MATRIX
             </a>
         </div>
         <div class="nav-item">
-            <a href="#" class="nav-link">
+            <a href="{{ url_for('resume_coe') }}" class="nav-link {% if request.endpoint == 'resume_coe' %}active{% endif %}">
                 <i class="bi bi-file-spreadsheet-fill"></i> RESUME COE
             </a>
         </div>
