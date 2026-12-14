@@ -3,24 +3,131 @@
 {% block title %}{{ page_title or 'Modul' }} - IPD System{% endblock %}
 
 {% block content %}
+{% set menu_key = active_menu or '' %}
+
+{% if menu_key == 'eki' %}
+    {% set items = [
+        ('KPI / EKI Individu', 'Evaluasi capaian target kerja & realisasi pelatihan wajib', 'On Track'),
+        ('Kompetensi Teknis & Fungsional', 'Penilaian kesesuaian kompetensi sesuai level jabatan', 'Review'),
+        ('Pengembangan Diri', 'Realisasi jam belajar dan sertifikasi tahun berjalan', 'Tercapai')
+    ] %}
+    {% set highlight_note = 'Modul EKI (Evaluasi Kinerja Individu) memantau keterkaitan antara target kinerja karyawan dan kebutuhan pengembangan kompetensi.' %}
+{% elif menu_key == 'one_sheet_profile' %}
+    {% set items = [
+        ('Identitas & Jabatan', 'Ringkasan profil karyawan, fungsi/departemen, dan level posisi', 'Aktif'),
+        ('Ringkasan Kompetensi', 'Status gap kompetensi teknis, perilaku, dan kepemimpinan', 'Terupdate'),
+        ('Riwayat Singkat Training', 'Rekap pelatihan selesai dan sertifikasi aktif', 'Tersinkron')
+    ] %}
+    {% set highlight_note = 'One Sheet Profile menyajikan ringkasan satu halaman mengenai profil posisi, kompetensi, dan rekam jejak pelatihan karyawan.' %}
+{% elif menu_key == 'idp' %}
+    {% set items = [
+        ('Rencana Pengembangan (IDP)', 'Pemetaan gap kompetensi ke program training & coaching', 'Berjalan'),
+        ('Target Realisasi Semester', 'Jadwal penyelesaian modul pembelajaran dan praktik kerja', 'Terjadwal'),
+        ('Evaluasi Atasan & HCD', 'Review progres pengembangan berkala karyawan', 'Menunggu Review')
+    ] %}
+    {% set highlight_note = 'IDP (Individual Development Plan) mengatur rencana pengembangan kompetensi karyawan berdasarkan kebutuhan peran dan evaluasi kinerja.' %}
+{% elif menu_key == 'history' %}
+    {% set items = [
+        ('Riwayat Pelatihan Selesai', 'Daftar training yang sudah diikuti beserta status kehadiran & nilai', 'Tercatat'),
+        ('Sertifikasi & Evaluasi', 'Rekap kelulusan, sertifikat, dan feedback pasca-training', 'Terarsip'),
+        ('Log Aktivitas Pembelajaran', 'Riwayat keikutsertaan batch internal maupun eksternal', 'Lengkap')
+    ] %}
+    {% set highlight_note = 'History Training menyimpan arsip riwayat pelatihan, kelulusan, dan evaluasi peserta untuk kebutuhan audit maupun pengembangan lanjutan.' %}
+{% elif menu_key == 'master_setup' %}
+    {% set items = [
+        ('Master Data Referensi', 'Pengaturan fungsi, level posisi, level training, dan kompetensi', 'Terkelola'),
+        ('Hak Akses & Role (HCD Admin)', 'Pengaturan otoritas pengelolaan data master dan jadwal COE', 'Terbatas Admin'),
+        ('Parameter Sistem IPD', 'Standar format kode training, batch, dan alur evaluasi', 'Aktif')
+    ] %}
+    {% set highlight_note = 'Master & Set Up digunakan oleh HCD Admin untuk mengelola data referensi utama, parameter sistem, dan konfigurasi modul.' %}
+{% elif menu_key == 'coe' %}
+    {% set items = [
+        ('Calendar of Event (COE)', 'Kalender rencana dan realisasi pelaksanaan batch training', 'Terjadwal'),
+        ('Status Pelaksanaan Batch', 'Pemantauan batch berjalan, pending, selesai, atau reschedule', 'Dipantau'),
+        ('PIC & Partisipan Training', 'Koordinasi penanggung jawab kelas dan kuota peserta', 'Aktif')
+    ] %}
+    {% set highlight_note = 'COE (Calendar of Event) mengatur jadwal rencana vs realisasi pelatihan, status batch, PIC, serta partisipan.' %}
+{% elif menu_key == 'competency_directory' %}
+    {% set items = [
+        ('Kamus Kompetensi', 'Daftar standar kompetensi inti, fungsional, dan teknis perusahaan', 'Tersedia'),
+        ('Definisi Level Kemahiran', 'Uraian indikator perilaku dan standar tiap level kompetensi', 'Terstandar'),
+        ('Pemetaan ke Master Training', 'Kaitkan setiap kompetensi dengan katalog judul training', 'Terhubung')
+    ] %}
+    {% set highlight_note = 'Competency Directory memuat daftar standar kompetensi dan definisi level kemahiran sebagai acuan pengembangan SDM.' %}
+{% elif menu_key == 'competency_matrix' %}
+    {% set items = [
+        ('Matriks Jabatan & Level', 'Kebutuhan kompetensi minimum per fungsi dan level posisi', 'Tersusun'),
+        ('Analisis Kesenjangan (Gap)', 'Perbandingan level kompetensi standar dengan kondisi saat ini', 'Siap Dianalisis'),
+        ('Rekomendasi Jalur Training', 'Acuan pemilihan program pelatihan untuk menutup gap', 'Terpetakan')
+    ] %}
+    {% set highlight_note = 'Competency Matrix memetakan kebutuhan kompetensi berdasarkan posisi/level guna mengidentifikasi gap dan kebutuhan training.' %}
+{% elif menu_key == 'resume_coe' %}
+    {% set items = [
+        ('Ringkasan Anggaran COE', 'Perbandingan rencana anggaran vs realisasi biaya training', 'Terekap'),
+        ('Rekap Kuota & Realisasi Batch', 'Persentase batch terlaksana, tertunda, dan jumlah peserta', 'Terpantau'),
+        ('Laporan Eksekutif HCD', 'Ringkasan capaian program COE untuk pelaporan manajemen', 'Siap Disajikan')
+    ] %}
+    {% set highlight_note = 'Resume COE merangkum realisasi jadwal, partisipan, dan anggaran program COE untuk pemantauan dan presentasi.' %}
+{% else %}
+    {% set items = [
+        ('Ringkasan Modul', 'Informasi utama modul pada sistem IPD', 'Aktif'),
+        ('Alur Kerja Terintegrasi', 'Terhubung dengan navigasi utama dan data sistem', 'Siap Digunakan'),
+        ('Pengembangan Lanjutan', 'Struktur halaman siap dilengkapi fitur spesifik modul', 'Tahap Awal')
+    ] %}
+    {% set highlight_note = 'Halaman modul pada sistem IPD.' %}
+{% endif %}
+
 <div class="container-fluid">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h3 class="fw-bold mb-1">{{ page_title or 'Modul' }}</h3>
             <p class="text-muted mb-0">{{ page_subtitle or 'Halaman modul sistem IPD' }}</p>
         </div>
-        <span class="badge bg-secondary">{{ username or 'User' }}</span>
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2">
+                <i class="bi bi-check-circle-fill me-1"></i> {{ page_title or 'Modul' }}
+            </span>
+            <span class="badge bg-secondary px-3 py-2">{{ username or 'Haikal Kent' }}</span>
+        </div>
+    </div>
+
+    <div class="alert alert-light border shadow-sm mb-4">
+        <i class="bi bi-info-circle-fill text-primary me-2"></i>{{ highlight_note }}
+    </div>
+
+    <div class="row g-3 mb-4">
+        {% for title_item, desc_item, status_item in items %}
+        <div class="col-md-4">
+            <div class="card h-100 shadow-sm border-0">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <h6 class="fw-bold mb-0">{{ title_item }}</h6>
+                        <span class="badge bg-light text-dark border">{{ status_item }}</span>
+                    </div>
+                    <p class="text-muted small mb-0">{{ desc_item }}</p>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
     </div>
 
     <div class="card shadow-sm border-0">
-        <div class="card-body p-4">
-            <h5 class="card-title mb-2">Halaman {{ page_title or 'Modul' }}</h5>
-            <p class="text-muted mb-3">
-                Navigasi menu untuk <strong>{{ page_title or 'Modul' }}</strong> sudah terhubung. Fitur detail modul ini siap dikembangkan lebih lanjut.
-            </p>
-            <a href="{{ url_for('home') }}" class="btn btn-outline-primary btn-sm">
-                <i class="bi bi-arrow-left me-1"></i> Kembali ke Home
-            </a>
+        <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h6 class="fw-bold mb-1">Akses Cepat Modul Terkait</h6>
+                <p class="text-muted small mb-0">Gunakan menu di samping atau tombol berikut untuk berpindah antarhalaman.</p>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{{ url_for('home') }}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-house-door me-1"></i> Home
+                </a>
+                <a href="{{ url_for('dashboard') }}" class="btn btn-outline-success btn-sm">
+                    <i class="bi bi-hdd-stack me-1"></i> Integrated Database Training
+                </a>
+                <a href="{{ url_for('repository') }}" class="btn btn-success btn-sm">
+                    <i class="bi bi-folder me-1"></i> Repository (Master)
+                </a>
+            </div>
         </div>
     </div>
 </div>
