@@ -6,6 +6,7 @@ import mysql.connector
 app = Flask(__name__, template_folder='templates', static_folder='static')
 app.secret_key = os.getenv('SECRET_KEY', 'yslteam-secret-key-2026')
 
+
 def get_db_connection():
     try:
         conn = mysql.connector.connect(
@@ -20,6 +21,7 @@ def get_db_connection():
     except Exception as e:
         print(f"Database error: {e}")
         return None
+
 
 def init_tables(conn):
     """Memastikan tabel master_repository, feedback_training, & kolom biaya siap"""
@@ -60,6 +62,7 @@ def init_tables(conn):
         pass
     conn.commit()
     cursor.close()
+
 
 @app.route('/', methods=['GET', 'POST'])
 @app.route('/login', methods=['GET', 'POST'])
@@ -107,17 +110,19 @@ def login():
 
     return render_template('login.html')
 
+
 @app.route('/home')
 def home():
     if 'username' not in session:
         return redirect(url_for('login'))
     return render_template('home.html', username=session.get('user_name', 'Haikal Kent'))
 
+
 @app.route('/dashboard')
 def dashboard():
     if 'username' not in session:
         return redirect(url_for('login'))
-    
+
     trainings = []
     repositories = []
     feedbacks = []
@@ -128,7 +133,7 @@ def dashboard():
         try:
             cursor.execute("SELECT * FROM list_training ORDER BY id DESC")
             trainings = cursor.fetchall()
-            
+
             cursor.execute("SELECT * FROM master_repository ORDER BY kode_training ASC")
             repositories = cursor.fetchall()
 
@@ -140,13 +145,20 @@ def dashboard():
             cursor.close()
             conn.close()
 
-    return render_template('dashboard.html', username=session.get('user_name', 'Haikal Kent'), trainings=trainings, repositories=repositories, feedbacks=feedbacks)
+    return render_template(
+        'dashboard.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        trainings=trainings,
+        repositories=repositories,
+        feedbacks=feedbacks
+    )
+
 
 @app.route('/submit_feedback', methods=['POST'])
 def submit_feedback():
     if 'username' not in session:
         return redirect(url_for('login'))
-    
+
     training_id = request.form.get('training_id')
     kode_training = request.form.get('kode_training')
     nama_training = request.form.get('nama_training')
@@ -163,11 +175,14 @@ def submit_feedback():
         cursor = conn.cursor()
         try:
             sql = """
-                INSERT INTO feedback_training 
+                INSERT INTO feedback_training
                 (training_id, kode_training, nama_training, batch, nama_peserta, rating, materi_rating, fasilitas_rating, komentar)
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             """
-            cursor.execute(sql, (training_id, kode_training, nama_training, batch, nama_peserta, rating, materi_rating, fasilitas_rating, komentar))
+            cursor.execute(
+                sql,
+                (training_id, kode_training, nama_training, batch, nama_peserta, rating, materi_rating, fasilitas_rating, komentar)
+            )
             conn.commit()
             flash('Terima kasih! Feedback training berhasil dikirim.', 'success')
         except Exception as e:
@@ -179,11 +194,12 @@ def submit_feedback():
 
     return redirect(url_for('dashboard'))
 
+
 @app.route('/repository')
 def repository():
     if 'username' not in session:
         return redirect(url_for('login'))
-    
+
     repositories = []
     conn = get_db_connection()
     if conn:
@@ -200,12 +216,13 @@ def repository():
 
     return render_template('repository.html', username=session.get('user_name', 'Haikal Kent'), repositories=repositories)
 
+
 @app.route('/add_master_repository', methods=['POST'])
 def add_master_repository():
     if 'username' not in session or session.get('role') != 'HC ADMIN':
         flash('Akses ditolak! Hanya HC Admin yang dapat menambah Master Repository.', 'danger')
         return redirect(url_for('repository'))
-    
+
     kode = request.form.get('kode_training', '').strip()
     nama = request.form.get('nama_training', '').strip()
     fungsi = request.form.get('fungsi', '-').strip() or '-'
@@ -216,7 +233,7 @@ def add_master_repository():
     id_level_training = request.form.get('id_level_training', '-').strip() or '-'
     competency = request.form.get('competency', '-').strip() or '-'
     id_competency_level = request.form.get('id_competency_level', '-').strip() or '-'
-    
+
     redirect_to = request.form.get('redirect_to', 'repository')
 
     conn = get_db_connection()
@@ -230,11 +247,14 @@ def add_master_repository():
                 return redirect(url_for(redirect_to))
 
             sql = """
-                INSERT INTO master_repository 
+                INSERT INTO master_repository
                 (kode_training, nama_training, fungsi, id_fungsi, level_posisi, id_level_posisi, level_training, id_level_training, competency, id_competency_level)
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """
-            cursor.execute(sql, (kode, nama, fungsi, id_fungsi, level_posisi, id_level_posisi, level_training, id_level_training, competency, id_competency_level))
+            cursor.execute(
+                sql,
+                (kode, nama, fungsi, id_fungsi, level_posisi, id_level_posisi, level_training, id_level_training, competency, id_competency_level)
+            )
             conn.commit()
             flash(f'Master Training Baru ({kode} - {nama}) berhasil disimpan!', 'success')
         except Exception as e:
@@ -246,19 +266,20 @@ def add_master_repository():
 
     return redirect(url_for(redirect_to))
 
+
 @app.route('/add_training', methods=['POST'])
 def add_training():
     if 'username' not in session or session.get('role') != 'HC ADMIN':
         flash('Akses ditolak! Hanya HC Admin yang dapat menambah Batch COE.', 'danger')
         return redirect(url_for('dashboard'))
-    
+
     kode = request.form.get('kode_training', '').strip()
     rencana_mulai = request.form.get('rencana_mulai', '-').strip() or '-'
     rencana_selesai = request.form.get('rencana_selesai', '-').strip() or '-'
     partisipan = request.form.get('partisipan', '0').strip()
     pic = request.form.get('pic', '-').strip() or '-'
     biaya = request.form.get('biaya', '0').strip() or '0'
-    
+
     conn = get_db_connection()
     if conn:
         init_tables(conn)
@@ -266,7 +287,7 @@ def add_training():
         try:
             cursor.execute("SELECT * FROM master_repository WHERE kode_training = %s LIMIT 1", (kode,))
             master = cursor.fetchone()
-            
+
             if master:
                 nama = master.get('nama_training', '-')
                 fungsi = master.get('fungsi', '-')
@@ -293,11 +314,14 @@ def add_training():
             batch_code = f"B{(count_res['total'] + 1):03d}" if count_res else "B001"
 
             sql = """
-                INSERT INTO list_training 
+                INSERT INTO list_training
                 (`no`, kode_training, nama_training, nama, fungsi, level_posisi, level_training, competency, id_comp, BATCH, STATUS_COE, rencana_mulai, rencana_selesai, partisipan, PIC, status_planning, biaya)
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'Pending', %s, %s, %s, %s, 'Belum Realisasi', %s)
             """
-            cursor.execute(sql, (next_no, kode, nama, nama, fungsi, level_posisi, level_training, competency, id_comp, batch_code, rencana_mulai, rencana_selesai, partisipan, pic, biaya))
+            cursor.execute(
+                sql,
+                (next_no, kode, nama, nama, fungsi, level_posisi, level_training, competency, id_comp, batch_code, rencana_mulai, rencana_selesai, partisipan, pic, biaya)
+            )
             conn.commit()
             flash('Penjadwalan Batch COE Baru berhasil ditambahkan!', 'success')
         except Exception as e:
@@ -306,22 +330,23 @@ def add_training():
         finally:
             cursor.close()
             conn.close()
-            
+
     return redirect(url_for('dashboard'))
+
 
 @app.route('/edit_training/<int:id>', methods=['POST'])
 def edit_training(id):
     if 'username' not in session or session.get('role') != 'HC ADMIN':
         flash('Akses ditolak! Hanya HC Admin yang dapat mengubah jadwal.', 'danger')
         return redirect(url_for('dashboard'))
-    
+
     rencana_mulai = request.form.get('rencana_mulai', '').strip() or '-'
     rencana_selesai = request.form.get('rencana_selesai', '').strip() or '-'
     realisasi_mulai = request.form.get('realisasi_mulai', '').strip() or '-'
     realisasi_selesai = request.form.get('realisasi_selesai', '').strip() or '-'
     status_coe = request.form.get('status_coe', 'Pending')
     biaya = request.form.get('biaya', '0').strip() or '0'
-    
+
     if realisasi_mulai != '-' and realisasi_mulai != '':
         if realisasi_mulai == rencana_mulai:
             status_planning = 'Sesuai'
@@ -335,8 +360,8 @@ def edit_training(id):
         cursor = conn.cursor()
         try:
             cursor.execute("""
-                UPDATE list_training 
-                SET rencana_mulai=%s, rencana_selesai=%s, realisasi_mulai=%s, realisasi_selesai=%s, STATUS_COE=%s, status_planning=%s, biaya=%s 
+                UPDATE list_training
+                SET rencana_mulai=%s, rencana_selesai=%s, realisasi_mulai=%s, realisasi_selesai=%s, STATUS_COE=%s, status_planning=%s, biaya=%s
                 WHERE id=%s
             """, (rencana_mulai, rencana_selesai, realisasi_mulai, realisasi_selesai, status_coe, status_planning, biaya, id))
             conn.commit()
@@ -347,15 +372,16 @@ def edit_training(id):
         finally:
             cursor.close()
             conn.close()
-            
+
     return redirect(url_for('dashboard'))
+
 
 @app.route('/delete_training/<int:id>', methods=['POST'])
 def delete_training(id):
     if 'username' not in session or session.get('role') != 'HC ADMIN':
         flash('Akses ditolak! Hanya HC Admin yang dapat menghapus data.', 'danger')
         return redirect(url_for('dashboard'))
-    
+
     conn = get_db_connection()
     if conn:
         cursor = conn.cursor()
@@ -370,10 +396,129 @@ def delete_training(id):
             conn.close()
     return redirect(url_for('dashboard'))
 
+
+@app.route('/eki')
+def eki():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+    return render_template(
+        'module_placeholder.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        page_title='EKI',
+        page_subtitle='Evaluasi Kinerja Individu',
+        active_menu='eki'
+    )
+
+
+@app.route('/one-sheet-profile')
+def one_sheet_profile():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+    return render_template(
+        'module_placeholder.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        page_title='One Sheet Profile',
+        page_subtitle='Profil Ringkas Karyawan',
+        active_menu='one_sheet_profile'
+    )
+
+
+@app.route('/idp')
+def idp():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+    return render_template(
+        'module_placeholder.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        page_title='IDP',
+        page_subtitle='Individual Development Plan',
+        active_menu='idp'
+    )
+
+
+@app.route('/history')
+def history():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+    return render_template(
+        'module_placeholder.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        page_title='History Training',
+        page_subtitle='Riwayat Pelatihan Karyawan',
+        active_menu='history'
+    )
+
+
+@app.route('/master-setup')
+def master_setup():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+    return render_template(
+        'module_placeholder.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        page_title='Master & Set Up',
+        page_subtitle='Pengaturan Data Master Sistem IPD',
+        active_menu='master_setup'
+    )
+
+
+@app.route('/coe')
+def coe():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+    return render_template(
+        'module_placeholder.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        page_title='COE',
+        page_subtitle='Calendar of Event Training',
+        active_menu='coe'
+    )
+
+
+@app.route('/competency-directory')
+def competency_directory():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+    return render_template(
+        'module_placeholder.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        page_title='Competency Directory',
+        page_subtitle='Kamus Kompetensi Perusahaan',
+        active_menu='competency_directory'
+    )
+
+
+@app.route('/competency-matrix')
+def competency_matrix():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+    return render_template(
+        'module_placeholder.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        page_title='Competency Matrix',
+        page_subtitle='Matriks Kompetensi per Jabatan & Level',
+        active_menu='competency_matrix'
+    )
+
+
+@app.route('/resume-coe')
+def resume_coe():
+    if 'username' not in session:
+        return redirect(url_for('login'))
+    return render_template(
+        'module_placeholder.html',
+        username=session.get('user_name', 'Haikal Kent'),
+        page_title='Resume COE',
+        page_subtitle='Ringkasan Anggaran & Realisasi COE',
+        active_menu='resume_coe'
+    )
+
+
 @app.route('/logout')
 def logout():
     session.clear()
     return redirect(url_for('login'))
+
 
 if __name__ == '__main__':
     port = int(os.getenv('PORT', 5001))
