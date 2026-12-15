@@ -37,7 +37,7 @@ def _add_column_if_missing(cursor, table_name, column_def):
 
 
 def init_tables(conn):
-    """Memastikan tabel master_repository, feedback_training, training_history, & kolom tambahan siap"""
+    """Memastikan tabel master_repository, feedback_training, training_history, eki_evaluations, & kolom tambahan siap"""
     cursor = conn.cursor()
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS master_repository (
@@ -86,6 +86,19 @@ def init_tables(conn):
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS eki_evaluations (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            nrp VARCHAR(50) DEFAULT '',
+            nama VARCHAR(150) DEFAULT '',
+            fungsi VARCHAR(120) DEFAULT '-',
+            periode VARCHAR(50) DEFAULT '2026',
+            indikator_eki VARCHAR(255) DEFAULT '-',
+            capaian_predikat VARCHAR(100) DEFAULT 'On Track',
+            rekomendasi_training VARCHAR(255) DEFAULT '-',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
 
     _add_column_if_missing(cursor, "master_repository", "penyelenggara VARCHAR(120) DEFAULT '-'")
     _add_column_if_missing(cursor, "master_repository", "lokasi VARCHAR(120) DEFAULT '-'")
@@ -122,7 +135,6 @@ def sync_completed_trainings_to_history(conn):
             batch_val = row.get('BATCH') or '-'
             tgl_selesai_val = row.get('realisasi_selesai') or row.get('rencana_selesai') or '-'
 
-            # Jika belum ada baris peserta untuk training ini, buat baris dengan NRP & Nama kosong agar diisi sendiri
             cursor.execute("""
                 INSERT INTO training_history
                 (source_training_id, nrp, nama, fungsi, penyelenggara, lokasi, pelatihan, batch, tanggal_selesai)
@@ -716,13 +728,123 @@ def delete_duplicate_history():
 def eki():
     if 'username' not in session:
         return redirect(url_for('login'))
+
+    eki_rows = []
+    conn = get_db_connection()
+    if conn:
+        init_tables(conn)
+        cursor = conn.cursor(dictionary=True)
+        try:
+            cursor.execute("SELECT * FROM eki_evaluations ORDER BY id DESC")
+            eki_rows = cursor.fetchall()
+        except Exception as e:
+            print(f"Error fetching EKI data: {e}")
+        finally:
+            cursor.close()
+            conn.close()
+
     return render_template(
-        'module_placeholder.html',
+        'eki.html',
         username=session.get('user_name', 'Haikal Kent'),
-        page_title='EKI',
-        page_subtitle='Evaluasi Kinerja Individu',
-        active_menu='eki'
+        eki_rows=eki_rows,
+        is_admin=is_admin()
     )
+
+
+@app.route('/eki/add', methods=['POST'])
+def add_eki():
+    if 'username' not in session or not is_admin():
+        flash('Akses ditolak! Hanya Admin yang dapat menambah data EKI.', 'danger')
+        return redirect(url_for('eki'))
+
+    nrp = request.form.get('nrp', '').strip()
+    nama = request.form.get('nama', '').strip()
+    fungsi = request.form.get('fungsi', '-').strip() or '-'
+    periode = request.form.get('periode', '2026').strip() or '2026'
+    indikator_eki = request.form.get('indikator_eki', '-').strip() or '-'
+    capaian_predikat = request.form.get('capaian_predikat', 'On Track').strip() or 'On Track'
+    rekomendasi_training = request.form.get('rekomendasi_training', '-').strip() or '-'
+
+    conn = get_db_connection()
+    if conn:
+        init_tables(conn)
+        cursor = conn.cursor()
+        try:
+            cursor.execute("""
+                INSERT INTO eki_evaluations
+                (nrp, nama, fungsi, periode, indikator_eki, capaian_predikat, rekomendasi_training)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """, (nrp, nama, fungsi, periode, indikator_eki, capaian_predikat, rekomendasi_training))
+            conn.commit()
+            flash('Data evaluasi EKI berhasil ditambahkan.', 'success')
+        except Exception as e:
+            conn.rollback()
+            flash(f'Gagal menambah data EKI: {str(e)}', 'danger')
+        finally:
+            cursor.close()
+            conn.close()
+
+    return redirect(url_for('eki'))
+
+
+@app.route('/eki/edit/<int:id>', methods=['POST'])
+def edit_eki(id):
+    if 'username' not in session or not is_admin():
+        flash('Akses ditolak! Hanya Admin yang dapat mengubah data EKI.', 'danger')
+        return redirect(url_for('eki'))
+
+    nrp = request.form.get('nrp', '').strip()
+    nama = request.form.get('nama', '').strip()
+    fungsi = request.form.get('fungsi', '-').strip() or '-'
+    periode = request.form.get('periode', '2026').strip() or '2026'
+    indikator_eki = request.form.get('indikator_eki', '-').strip() or '-'
+    capaian_predikat = request.form.get('capaian_predikat', 'On Track').strip() or 'On Track'
+    rekomendasi_training = request.form.get('rekomendasi_training', '-').strip() or '-'
+
+    conn = get_db_connection()
+    if conn:
+        init_tables(conn)
+        cursor = conn.cursor()
+        try:
+            cursor.execute("""
+                UPDATE eki_evaluations
+                SET nrp=%s, nama=%s, fungsi=%s, periode=%s, indikator_eki=%s, capaian_predikat=%s, rekomendasi_training=%s
+                WHERE id=%s
+            """, (nrp, nama, fungsi, periode, indikator_eki, capaian_predikat, rekomendasi_training, id))
+            conn.commit()
+            flash('Data evaluasi EKI berhasil diperbarui.', 'success')
+        except Exception as e:
+            conn.rollback()
+            flash(f'Gagal mengubah data EKI: {str(e)}', 'danger')
+        finally:
+            cursor.close()
+            conn.close()
+
+    return redirect(url_for('eki'))
+
+
+@app.route('/eki/delete/<int:id>', methods=['POST'])
+def delete_eki(id):
+    if 'username' not in session or not is_admin():
+        flash('Akses ditolak! Hanya Admin yang dapat menghapus data EKI.', 'danger')
+        return redirect(url_for('eki'))
+
+    conn = get_db_connection()
+    if conn:
+        init_tables(conn)
+        cursor = conn.cursor()
+        try:
+            cursor.execute("DELETE FROM eki_evaluations WHERE id=%s", (id,))
+            conn.commit()
+            flash('Data evaluasi EKI berhasil dihapus.', 'success')
+        except Exception as e:
+            conn.rollback()
+            flash(f'Gagal menghapus data EKI: {str(e)}', 'danger')
+        finally:
+            cursor.close()
+            conn.close()
+
+    return redirect(url_for('eki'))
 
 
 @app.route('/one-sheet-profile')
