@@ -1,0 +1,91 @@
+{% extends 'base.html' %}
+
+{% block title %}COE - Calendar of Event Batch{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h4 class="fw-bold text-success mb-1">COE (Calendar of Event)</h4>
+            <p class="text-muted small mb-0">Daftar jadwal rencana dan realisasi batch training dari database</p>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            {% if is_admin %}
+            <a href="{{ url_for('dashboard') }}" class="btn btn-success btn-sm">
+                <i class="bi bi-plus-circle me-1"></i> Kelola Batch di Dashboard
+            </a>
+            {% endif %}
+            <span class="badge {% if is_admin %}bg-success{% else %}bg-secondary{% endif %} px-3 py-2">
+                {{ 'HC ADMIN' if is_admin else 'USER' }}
+            </span>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table id="coeBatchTable" class="table table-bordered table-striped table-hover align-middle w-100" style="font-size: 11px;">
+                    <thead class="table-success text-center">
+                        <tr>
+                            <th>KODE</th>
+                            <th>NAMA TRAINING</th>
+                            <th>FUNGSI</th>
+                            <th>BATCH</th>
+                            <th>STATUS COE</th>
+                            <th>RENCANA MULAI</th>
+                            <th>RENCANA SELESAI</th>
+                            <th>REALISASI MULAI</th>
+                            <th>REALISASI SELESAI</th>
+                            <th>PARTISIPAN</th>
+                            <th>PENYELENGGARA</th>
+                            <th>LOKASI</th>
+                            <th>PIC</th>
+                            <th>STATUS PLANNING</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for b in batches %}
+                        <tr>
+                            <td class="fw-bold text-success">{{ b.kode_training or b.KODE or '-' }}</td>
+                            <td>{{ b.nama_training or b.nama or b.NAMA_TRAINING or '-' }}</td>
+                            <td>{{ b.fungsi or b.FUNGSI or '-' }}</td>
+                            <td class="text-center fw-bold">{{ b.BATCH or b.batch or '-' }}</td>
+                            <td class="text-center">
+                                <span class="badge {% if b.STATUS_COE in ['Approved', 'Selesai', 'Completed'] %}bg-success{% elif b.STATUS_COE == 'Proses' %}bg-primary{% else %}bg-secondary{% endif %}">
+                                    {{ b.STATUS_COE or 'Pending' }}
+                                </span>
+                            </td>
+                            <td class="text-center">{{ b.rencana_mulai or '-' }}</td>
+                            <td class="text-center">{{ b.rencana_selesai or '-' }}</td>
+                            <td class="text-center">{{ b.realisasi_mulai or '-' }}</td>
+                            <td class="text-center">{{ b.realisasi_selesai or '-' }}</td>
+                            <td class="text-center">{{ b.partisipan or 0 }}</td>
+                            <td>{{ b.penyelenggara or b.PENYELENGGARA or '-' }}</td>
+                            <td>{{ b.lokasi or b.LOKASI or '-' }}</td>
+                            <td>{{ b.PIC or b.pic or '-' }}</td>
+                            <td class="text-center">{{ b.status_planning or 'Belum Realisasi' }}</td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="14" class="text-center py-4 text-muted">Belum ada data batch COE.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    if (window.jQuery && $.fn.DataTable) {
+        $('#coeBatchTable').DataTable({
+            pageLength: 10
+        });
+    }
+});
+</script>
+{% endblock %}
