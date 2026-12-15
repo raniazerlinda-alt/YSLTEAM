@@ -768,12 +768,26 @@ def master_setup():
 def coe():
     if 'username' not in session:
         return redirect(url_for('login'))
+
+    batches = []
+    conn = get_db_connection()
+    if conn:
+        init_tables(conn)
+        cursor = conn.cursor(dictionary=True)
+        try:
+            cursor.execute("SELECT * FROM list_training ORDER BY id DESC")
+            batches = cursor.fetchall()
+        except Exception as e:
+            print(f"Error fetching COE batches: {e}")
+        finally:
+            cursor.close()
+            conn.close()
+
     return render_template(
-        'module_placeholder.html',
+        'coe.html',
         username=session.get('user_name', 'Haikal Kent'),
-        page_title='COE',
-        page_subtitle='Calendar of Event Training',
-        active_menu='coe'
+        batches=batches,
+        is_admin=is_admin()
     )
 
 
