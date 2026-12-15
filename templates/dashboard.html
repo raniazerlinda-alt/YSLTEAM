@@ -131,7 +131,7 @@
                 <thead>
                     <tr>
                         <th colspan="8" class="header-repo">MASTER REPOSITORY TRAINING</th>
-                        <th colspan="{% if session.get('role') == 'HC ADMIN' %}8{% else %}7{% endif %}" class="header-coe">COE SCHEDULE & REALISASI (2026)</th>
+                        <th colspan="{% if session.get('role') == 'HC ADMIN' %}10{% else %}9{% endif %}" class="header-coe">COE SCHEDULE & REALISASI (2026)</th>
                         <th colspan="2" class="header-eval">EVALUASI PLANNING</th>
                         <th rowspan="2" class="header-action" style="width: 95px;">ACTION</th>
                     </tr>
@@ -150,6 +150,8 @@
                         <th>REALISASI MULAI</th>
                         <th>REALISASI SELESAI</th>
                         <th>PARTISIPAN</th>
+                        <th>PENYELENGGARA</th>
+                        <th>LOKASI</th>
                         <th>PIC</th>
                         {% if session.get('role') == 'HC ADMIN' %}
                         <th class="bg-warning text-dark">BIAYA (IDR)</th>
@@ -170,7 +172,7 @@
                         <td>{{ item.id_comp or item.ID_COMP or '-' }}</td>
                         <td>{{ item.BATCH or item.batch or '-' }}</td>
                         <td class="text-center">
-                            <span class="badge {% if item.STATUS_COE == 'Approved' or item.STATUS_COE == 'Selesai' %}badge-status-green{% elif item.STATUS_COE == 'Proses' %}badge-status-blue{% else %}badge-status-grey{% endif %}">
+                            <span class="badge {% if item.STATUS_COE == 'Approved' or item.STATUS_COE == 'Selesai' or item.STATUS_COE == 'Completed' %}badge-status-green{% elif item.STATUS_COE == 'Proses' %}badge-status-blue{% else %}badge-status-grey{% endif %}">
                                 {{ item.STATUS_COE or 'Pending' }}
                             </span>
                         </td>
@@ -179,6 +181,8 @@
                         <td>{{ item.realisasi_mulai or '-' }}</td>
                         <td>{{ item.realisasi_selesai or '-' }}</td>
                         <td class="text-center">{{ item.partisipan or 0 }}</td>
+                        <td>{{ item.penyelenggara or item.PENYELENGGARA or '-' }}</td>
+                        <td>{{ item.lokasi or item.LOKASI or '-' }}</td>
                         <td>{{ item.PIC or item.pic or '-' }}</td>
 
                         {% if session.get('role') == 'HC ADMIN' %}
@@ -325,7 +329,22 @@
                                                     </div>
                                                 </div>
 
-                                                <div class="row g-2 mb-3">
+                                                <div class="row g-2 mb-2">
+                                                    <div class="col-6">
+                                                        <label class="form-label mb-1 text-muted">Penyelenggara:</label>
+                                                        <input type="text" name="penyelenggara" class="form-control form-control-sm" value="{{ item.penyelenggara if item.penyelenggara != '-' else '' }}" placeholder="INTERNAL / EKSTERNAL">
+                                                    </div>
+                                                    <div class="col-6">
+                                                        <label class="form-label mb-1 text-muted">Lokasi:</label>
+                                                        <input type="text" name="lokasi" class="form-control form-control-sm" value="{{ item.lokasi if item.lokasi != '-' else '' }}" placeholder="E001 / OTHERS">
+                                                    </div>
+                                                </div>
+
+                                                <div class="row g-2 mb-2">
+                                                    <div class="col-6">
+                                                        <label class="form-label mb-1 text-muted">PIC:</label>
+                                                        <input type="text" name="pic" class="form-control form-control-sm" value="{{ item.PIC if item.PIC != '-' else '' }}" placeholder="Nama / NRP PIC">
+                                                    </div>
                                                     <div class="col-6">
                                                         <label class="form-label mb-1 text-muted">Status COE:</label>
                                                         <select name="status_coe" class="form-select form-select-sm">
@@ -335,7 +354,10 @@
                                                             <option value="Completed" {% if item.STATUS_COE == 'Completed' or item.STATUS_COE == 'Selesai' %}selected{% endif %}>Completed</option>
                                                         </select>
                                                     </div>
-                                                    <div class="col-6">
+                                                </div>
+
+                                                <div class="row g-2 mb-3">
+                                                    <div class="col-12">
                                                         <label class="form-label mb-1 fw-bold text-dark">Biaya Training (IDR):</label>
                                                         <input type="number" name="biaya" class="form-control form-control-sm" value="{{ item.biaya or 0 }}">
                                                     </div>
@@ -355,7 +377,7 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="19" class="text-center py-4">Belum ada data training yang tersedia.</td>
+                        <td colspan="21" class="text-center py-4">Belum ada data training yang tersedia.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -422,17 +444,21 @@
                     <form action="{{ url_for('add_training') }}" method="POST">
                         <div class="mb-3">
                             <label class="form-label fw-bold">Pilih Training (Repository Master):</label>
-                            <select class="form-select form-select-sm" name="kode_training" required>
+                            <select class="form-select form-select-sm" id="selectMasterTraining" name="kode_training" required>
                                 <option value="">-- Pilih Training --</option>
                                 {% if repositories %}
                                     {% for item in repositories %}
-                                    <option value="{{ item.kode_training }}">
+                                    <option value="{{ item.kode_training }}"
+                                            data-penyelenggara="{{ item.penyelenggara or '' }}"
+                                            data-lokasi="{{ item.lokasi or '' }}">
                                         {{ item.kode_training }} - {{ item.nama_training }}
                                     </option>
                                     {% endfor %}
                                 {% else %}
                                     {% for item in trainings %}
-                                    <option value="{{ item.kode_training or item.KODE }}">
+                                    <option value="{{ item.kode_training or item.KODE }}"
+                                            data-penyelenggara="{{ item.penyelenggara or '' }}"
+                                            data-lokasi="{{ item.lokasi or '' }}">
                                         {{ item.kode_training or item.KODE }} - {{ item.nama_training or item.nama or item.NAMA_TRAINING }}
                                     </option>
                                     {% endfor %}
@@ -452,6 +478,14 @@
                             <div class="col-md-6">
                                 <label class="form-label">Jumlah Partisipan:</label>
                                 <input type="number" name="partisipan" class="form-control form-control-sm" placeholder="20" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Penyelenggara:</label>
+                                <input type="text" id="inputPenyelenggara" name="penyelenggara" class="form-control form-control-sm" placeholder="INTERNAL / EKSTERNAL" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Lokasi:</label>
+                                <input type="text" id="inputLokasi" name="lokasi" class="form-control form-control-sm" placeholder="E001 / OTHERS" required>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label">PIC Training:</label>
@@ -476,5 +510,26 @@
 
     <!-- Bootstrap 5 JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const selectTraining = document.getElementById('selectMasterTraining');
+        const inputPenyelenggara = document.getElementById('inputPenyelenggara');
+        const inputLokasi = document.getElementById('inputLokasi');
+
+        if (selectTraining && inputPenyelenggara && inputLokasi) {
+            selectTraining.addEventListener('change', function () {
+                const selected = selectTraining.options[selectTraining.selectedIndex];
+                const defaultPenyelenggara = selected.getAttribute('data-penyelenggara') || '';
+                const defaultLokasi = selected.getAttribute('data-lokasi') || '';
+                if (defaultPenyelenggara && defaultPenyelenggara !== '-') {
+                    inputPenyelenggara.value = defaultPenyelenggara;
+                }
+                if (defaultLokasi && defaultLokasi !== '-') {
+                    inputLokasi.value = defaultLokasi;
+                }
+            });
+        }
+    });
+    </script>
 </body>
 </html>
