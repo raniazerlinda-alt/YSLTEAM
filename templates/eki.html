@@ -1,0 +1,200 @@
+{% extends 'base.html' %}
+
+{% block title %}EKI - Evaluasi Kinerja Individu{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h4 class="fw-bold text-success mb-1">EKI (Evaluasi Kinerja Individu)</h4>
+            <p class="text-muted small mb-0">Pemantauan target kinerja individu dan rekomendasi pengembangan kompetensi</p>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            {% if is_admin %}
+            <button type="button" class="btn btn-success btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#addEkiModal">
+                <i class="bi bi-plus-circle me-1"></i> Tambah Data EKI
+            </button>
+            {% endif %}
+            <span class="badge {% if is_admin %}bg-success{% else %}bg-secondary{% endif %} px-3 py-2">
+                {{ 'HC ADMIN' if is_admin else 'USER' }}
+            </span>
+        </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ category }} alert-dismissible fade show py-2 mb-2" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table id="ekiTable" class="table table-bordered table-striped table-hover align-middle w-100" style="font-size: 11px;">
+                    <thead class="table-success text-center">
+                        <tr>
+                            <th>NRP</th>
+                            <th>NAMA</th>
+                            <th>FUNGSI</th>
+                            <th>PERIODE</th>
+                            <th>INDIKATOR / TARGET EKI</th>
+                            <th>CAPAIAN / PREDIKAT</th>
+                            <th>REKOMENDASI TRAINING</th>
+                            {% if is_admin %}
+                            <th style="width: 120px;">AKSI</th>
+                            {% endif %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in eki_rows %}
+                        <tr>
+                            <td>{{ row.nrp or '' }}</td>
+                            <td>{{ row.nama or '' }}</td>
+                            <td>{{ row.fungsi or '-' }}</td>
+                            <td class="text-center">{{ row.periode or '2026' }}</td>
+                            <td>{{ row.indikator_eki or '-' }}</td>
+                            <td class="text-center">
+                                <span class="badge {% if row.capaian_predikat in ['Tercapai', 'On Track', 'Baik Sekali', 'Baik'] %}bg-success{% elif row.capaian_predikat == 'Review' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+                                    {{ row.capaian_predikat or 'On Track' }}
+                                </span>
+                            </td>
+                            <td>{{ row.rekomendasi_training or '-' }}</td>
+                            {% if is_admin %}
+                            <td class="text-center text-nowrap">
+                                <button type="button" class="btn btn-warning btn-sm"
+                                        data-bs-toggle="modal" data-bs-target="#editEkiModal{{ row.id }}">
+                                    <i class="bi bi-pencil-square"></i> Edit
+                                </button>
+                                <form action="{{ url_for('delete_eki', id=row.id) }}" method="POST"
+                                      class="d-inline"
+                                      onsubmit="return confirm('Hapus baris data EKI ini?');">
+                                    <button type="submit" class="btn btn-danger btn-sm">
+                                        <i class="bi bi-trash"></i> Delete
+                                    </button>
+                                </form>
+                            </td>
+                            {% endif %}
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if is_admin %}
+<div class="modal fade" id="addEkiModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('add_eki') }}" method="POST">
+                <div class="modal-header bg-success text-white py-2">
+                    <h6 class="modal-title fw-bold mb-0">Tambah Data EKI</h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" style="font-size: 11px;">
+                    <div class="mb-2">
+                        <label class="form-label">NRP</label>
+                        <input type="text" name="nrp" class="form-control form-control-sm" placeholder="Kosongkan atau isi NRP">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Nama</label>
+                        <input type="text" name="nama" class="form-control form-control-sm" placeholder="Kosongkan atau isi Nama">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Fungsi</label>
+                        <input type="text" name="fungsi" class="form-control form-control-sm" placeholder="Contoh: PLANT / FINANCE / HCD">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Periode</label>
+                        <input type="text" name="periode" class="form-control form-control-sm" value="2026">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Indikator / Target EKI</label>
+                        <input type="text" name="indikator_eki" class="form-control form-control-sm" placeholder="Contoh: Pencapaian target efisiensi & sertifikasi">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Capaian / Predikat</label>
+                        <input type="text" name="capaian_predikat" class="form-control form-control-sm" value="On Track">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Rekomendasi Training</label>
+                        <input type="text" name="rekomendasi_training" class="form-control form-control-sm" placeholder="Contoh: Man Management Astra (MMA)">
+                    </div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-success btn-sm">Simpan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+    {% for row in eki_rows %}
+    <div class="modal fade" id="editEkiModal{{ row.id }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form action="{{ url_for('edit_eki', id=row.id) }}" method="POST">
+                    <div class="modal-header bg-warning py-2">
+                        <h6 class="modal-title fw-bold mb-0">Edit Data EKI</h6>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body" style="font-size: 11px;">
+                        <div class="mb-2">
+                            <label class="form-label">NRP</label>
+                            <input type="text" name="nrp" class="form-control form-control-sm" value="{{ row.nrp or '' }}">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label">Nama</label>
+                            <input type="text" name="nama" class="form-control form-control-sm" value="{{ row.nama or '' }}">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label">Fungsi</label>
+                            <input type="text" name="fungsi" class="form-control form-control-sm" value="{{ row.fungsi or '-' }}">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label">Periode</label>
+                            <input type="text" name="periode" class="form-control form-control-sm" value="{{ row.periode or '2026' }}">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label">Indikator / Target EKI</label>
+                            <input type="text" name="indikator_eki" class="form-control form-control-sm" value="{{ row.indikator_eki or '-' }}">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label">Capaian / Predikat</label>
+                            <input type="text" name="capaian_predikat" class="form-control form-control-sm" value="{{ row.capaian_predikat or 'On Track' }}">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label">Rekomendasi Training</label>
+                            <input type="text" name="rekomendasi_training" class="form-control form-control-sm" value="{{ row.rekomendasi_training or '-' }}">
+                        </div>
+                    </div>
+                    <div class="modal-footer py-2">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-success btn-sm">Simpan Perubahan</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    if (window.jQuery && $.fn.DataTable) {
+        $('#ekiTable').DataTable({
+            pageLength: 10
+        });
+    }
+});
+</script>
+{% endblock %}
