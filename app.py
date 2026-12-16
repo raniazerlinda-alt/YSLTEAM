@@ -966,22 +966,34 @@ def resume_coe():
     if 'username' not in session:
         return redirect(url_for('login'))
 
-    selected_year = request.args.get('year', '2026').strip() or '2026'
+    selected_year = (request.args.get('year') or '2026').strip()
     years_set = {'2025', '2026', '2027'}
     matrix_map = {}
 
     conn = get_db_connection()
     if conn:
-        init_tables(conn)
+        try:
+            init_tables(conn)
+        except Exception as e:
+            print(f"init_tables warning on resume_coe: {e}")
+
         cursor = conn.cursor(dictionary=True)
         try:
-            cursor.execute("SELECT nama_training FROM master_repository")
-            for m in cursor.fetchall():
-                t_name = str(m.get('nama_training') or '').strip()
-                if t_name and t_name != '-':
-                    matrix_map.setdefault(t_name, [0] * 12)
+            try:
+                cursor.execute("SELECT * FROM master_repository")
+                for m in cursor.fetchall():
+                    t_name = str(
+                        m.get('nama_training')
+                        or m.get('nama')
+                        or m.get('kode_training')
+                        or ''
+                    ).strip()
+                    if t_name and t_name != '-':
+                        matrix_map.setdefault(t_name, [0] * 12)
+            except Exception as e:
+                print(f"master_repository read warning: {e}")
 
-            cursor.execute("SELECT * FROM list_training ORDER BY id ASC")
+            cursor.execute("SELECT * FROM list_training")
             rows = cursor.fetchall()
 
             for r in rows:
@@ -989,7 +1001,12 @@ def resume_coe():
                 if yr:
                     years_set.add(yr)
 
-                t_name = str(r.get('nama_training') or r.get('nama') or r.get('kode_training') or '').strip()
+                t_name = str(
+                    r.get('nama_training')
+                    or r.get('nama')
+                    or r.get('kode_training')
+                    or ''
+                ).strip()
                 if not t_name or t_name == '-':
                     continue
 
@@ -997,7 +1014,12 @@ def resume_coe():
 
                 effective_year = yr or '2026'
                 if effective_year == selected_year and mo and 1 <= mo <= 12:
-                    raw_part = r.get('partisipan')
+                    raw_part = (
+                        r.get('partisipan')
+                        or r.get('PARTISIPAN')
+                        or r.get('jumlah_peserta')
+                        or r.get('peserta')
+                    )
                     try:
                         qty = int(float(str(raw_part).strip())) if raw_part not in [None, '', '-'] else 1
                     except Exception:
@@ -1006,8 +1028,11 @@ def resume_coe():
         except Exception as e:
             print(f"Error building resume COE: {e}")
         finally:
-            cursor.close()
-            conn.close()
+            try:
+                cursor.close()
+                conn.close()
+            except Exception:
+                pass
 
     if selected_year not in years_set:
         years_set.add(selected_year)
@@ -1018,14 +1043,18 @@ def resume_coe():
         for name, counts in sorted(matrix_map.items(), key=lambda item: item[0].lower())
     ]
 
-    return render_template(
-        'resume_coe.html',
-        username=session.get('user_name', 'Haikal Kent'),
-        is_admin=is_admin(),
-        selected_year=selected_year,
-        available_years=available_years,
-        resume_rows=resume_rows
-    )
+    try:
+        return render_template(
+            'resume_coe.html',
+            username=session.get('user_name', 'Haikal Kent'),
+            is_admin=is_admin(),
+            selected_year=selected_year,
+            available_years=available_years,
+            resume_rows=resume_rows
+        )
+    except Exception as e:
+        print(f"Template render error on resume_coe: {e}")
+        return f"<h3>Error rendering resume_coe.html</h3><pre>{e}</pre>", 500
 
 
 @app.route('/logout')
