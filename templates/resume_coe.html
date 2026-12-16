@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container-fluid py-4">
+  <div class="card shadow-sm mb-4 border-0">
+    <div class="card-body">
+      <form method="GET" action="{{ url_for('resume_coe') }}" class="row align-items-center g-3">
+        <div class="col-md-2">
+          <label for="yearSelect" class="form-label fw-semibold mb-0">Year</label>
+        </div>
+        <div class="col-md-10">
+          <select id="yearSelect" name="year" class="form-select" onchange="this.form.submit()">
+            {% for yr in available_years %}
+              <option value="{{ yr }}" {% if yr == selected_year %}selected{% endif %}>{{ yr }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card shadow-sm border-0">
+    <div class="card-header bg-white text-center py-3 border-bottom">
+      <h5 class="mb-0 fw-semibold text-secondary">Tabel Database Resume COE</h5>
+    </div>
+    <div class="card-body">
+      <div class="table-responsive">
+        <table id="resumeCoeTable" class="table table-bordered table-hover align-middle mb-0">
+          <thead class="table-light text-center">
+            <tr>
+              <th rowspan="2" class="align-middle text-start" style="min-width: 260px;">NAMA TRAINING</th>
+              <th colspan="12">BULAN KE-</th>
+            </tr>
+            <tr>
+              {% for m in range(1, 13) %}
+                <th style="min-width: 58px;">{{ m }}</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in resume_rows %}
+            <tr>
+              <td>{{ item.nama_training }}</td>
+              {% for val in item.months %}
+                <td class="text-center text-muted">{{ val }}</td>
+              {% endfor %}
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="13" class="text-center text-muted py-4">
+                Belum ada data Resume COE untuk tahun {{ selected_year }}.
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const tableEl = document.getElementById('resumeCoeTable');
+    if (window.jQuery && $.fn.DataTable && tableEl && !$.fn.DataTable.isDataTable(tableEl)) {
+      $(tableEl).DataTable({
+        pageLength: 10,
+        lengthMenu: [10, 25, 50, 100],
+        order: [[0, 'asc']]
+      });
+    }
+  });
+</script>
+{% endblock %}
