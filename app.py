@@ -1,4 +1,5 @@
 import os
+import re
 from flask import Flask, render_template, request, redirect, url_for, flash, session
 from werkzeug.security import check_password_hash
 import mysql.connector
@@ -200,6 +201,53 @@ def _row_belongs_to_user(row, identity):
     if nama and (nama in identity['tokens'] or any(tok and tok in nama.split() for tok in identity['tokens'])):
         return True
     return False
+
+
+def _extract_year_month(row):
+    """Mengambil (tahun_str, bulan_int_1_sampai_12) dari kolom tanggal pada list_training."""
+    candidates = [
+        str(row.get('realisasi_mulai') or '').strip(),
+        str(row.get('rencana_mulai') or '').strip(),
+        str(row.get('realisasi_selesai') or '').strip(),
+        str(row.get('rencana_selesai') or '').strip(),
+    ]
+    month_map = {
+        'jan': 1, 'january': 1, 'januari': 1,
+        'feb': 2, 'february': 2, 'februari': 2,
+        'mar': 3, 'march': 3, 'maret': 3,
+        'apr': 4, 'april': 4,
+        'may': 5, 'mei': 5,
+        'jun': 6, 'june': 6, 'juni': 6,
+        'jul': 7, 'july': 7, 'juli': 7,
+        'aug': 8, 'august': 8, 'agustus': 8, 'agu': 8,
+        'sep': 9, 'sept': 9, 'september': 9,
+        'oct': 10, 'october': 10, 'oktober': 10, 'okt': 10,
+        'nov': 11, 'november': 11,
+        'dec': 12, 'december': 12, 'desember': 12, 'des': 12,
+    }
+
+    for raw in candidates:
+        if not raw or raw == '-':
+            continue
+
+        m_iso = re.search(r'\b(20\d{2})[-/](0?[1-9]|1[0-2])(?:[-/]\d{1,2})?\b', raw)
+        if m_iso:
+            return m_iso.group(1), int(m_iso.group(2))
+
+        m_dmy = re.search(r'\b\d{1,2}[-/](0?[1-9]|1[0-2])[-/](20\d{2})\b', raw)
+        if m_dmy:
+            return m_dmy.group(2), int(m_dmy.group(1))
+
+        m_yr = re.search(r'\b(20\d{2})\b', raw)
+        if m_yr:
+            yr = m_yr.group(1)
+            lower_raw = raw.lower()
+            for k, m_val in month_map.items():
+                if re.search(r'\b' + re.escape(k) + r'\b', lower_raw):
+                    return yr, m_val
+            return yr, None
+
+    return None, None
 
 
 @app.route('/', methods=['GET', 'POST'])
@@ -917,12 +965,66 @@ def competency_matrix():
 def resume_coe():
     if 'username' not in session:
         return redirect(url_for('login'))
+
+    selected_year = request.args.get('year', '2026').strip() or '2026'
+    years_set = {'2025', '2026', '2027'}
+    matrix_map = {}
+
+    conn = get_db_connection()
+    if conn:
+        init_tables(conn)
+        cursor = conn.cursor(dictionary=True)
+        try:
+            cursor.execute("SELECT nama_training FROM master_repository")
+            for m in cursor.fetchall():
+                t_name = str(m.get('nama_training') or '').strip()
+                if t_name and t_name != '-':
+                    matrix_map.setdefault(t_name, [0] * 12)
+
+            cursor.execute("SELECT * FROM list_training ORDER BY id ASC")
+            rows = cursor.fetchall()
+
+            for r in rows:
+                yr, mo = _extract_year_month(r)
+                if yr:
+                    years_set.add(yr)
+
+                t_name = str(r.get('nama_training') or r.get('nama') or r.get('kode_training') or '').strip()
+                if not t_name or t_name == '-':
+                    continue
+
+                matrix_map.setdefault(t_name, [0] * 12)
+
+                effective_year = yr or '2026'
+                if effective_year == selected_year and mo and 1 <= mo <= 12:
+                    raw_part = r.get('partisipan')
+                    try:
+                        qty = int(float(str(raw_part).strip())) if raw_part not in [None, '', '-'] else 1
+                    except Exception:
+                        qty = 1
+                    matrix_map[t_name][mo - 1] += max(qty, 0)
+        except Exception as e:
+            print(f"Error building resume COE: {e}")
+        finally:
+            cursor.close()
+            conn.close()
+
+    if selected_year not in years_set:
+        years_set.add(selected_year)
+
+    available_years = sorted(years_set, reverse=True)
+    resume_rows = [
+        {'nama_training': name, 'months': counts}
+        for name, counts in sorted(matrix_map.items(), key=lambda item: item[0].lower())
+    ]
+
     return render_template(
-        'module_placeholder.html',
+        'resume_coe.html',
         username=session.get('user_name', 'Haikal Kent'),
-        page_title='Resume COE',
-        page_subtitle='Ringkasan Anggaran & Realisasi COE',
-        active_menu='resume_coe'
+        is_admin=is_admin(),
+        selected_year=selected_year,
+        available_years=available_years,
+        resume_rows=resume_rows
     )
 
 
