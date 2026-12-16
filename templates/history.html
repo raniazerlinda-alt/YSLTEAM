@@ -7,9 +7,9 @@
       <h2 class="fw-bold mb-1">Training History</h2>
       <p class="text-muted mb-0">
         {% if is_admin %}
-          Rekap data pelatihan yang telah selesai dilaksanakan (mode baca/arsip terkunci—tanpa edit maupun hapus).
+          Rekap data pelatihan yang telah selesai dilaksanakan (mode baca saja).
         {% else %}
-          Riwayat pelatihan milik Anda ({{ username }}) dan unggah riwayat pelatihan yang sudah Anda lakukan.
+          Riwayat pelatihan milik Anda ({{ username }}) — Anda dapat menambah, mengedit, atau menghapus data history Anda.
         {% endif %}
       </p>
     </div>
@@ -29,24 +29,11 @@
     {% endif %}
   {% endwith %}
 
-  {% if is_admin %}
+  {% if not is_admin %}
   <div class="card shadow-sm mb-4">
-    <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
-      <form action="{{ url_for('upload_history_excel') }}" method="POST" enctype="multipart/form-data" class="d-flex flex-wrap align-items-center gap-2">
-        <input type="file" name="excel_file" accept=".xlsx" class="form-control" style="max-width: 280px;" required>
-        <button type="submit" class="btn btn-primary">Upload Excel</button>
-      </form>
-
-      <form action="{{ url_for('delete_duplicate_history') }}" method="POST" onsubmit="return confirm('Hapus baris duplikat pada Training History?');">
-        <button type="submit" class="btn btn-danger">Delete Duplicate</button>
-      </form>
-    </div>
-  </div>
-  {% else %}
-  <div class="card shadow-sm mb-4">
-    <div class="card-header bg-white fw-semibold">Unggah History Pelatihan yang Sudah Dilakukan</div>
+    <div class="card-header bg-white fw-semibold">Tambah / Unggah History Pelatihan Saya</div>
     <div class="card-body">
-      <form action="{{ url_for('add_user_history') }}" method="POST" class="row g-3 mb-3">
+      <form action="{{ url_for('add_user_history') }}" method="POST" class="row g-3 align-items-end">
         <div class="col-md-2">
           <label class="form-label small text-muted">NRP</label>
           <input type="text" name="nrp" class="form-control" value="{{ user_nrp }}" placeholder="NRP">
@@ -57,31 +44,23 @@
         </div>
         <div class="col-md-2">
           <label class="form-label small text-muted">Fungsi</label>
-          <input type="text" name="fungsi" class="form-control" placeholder="Contoh: Legal / IT">
+          <input type="text" name="fungsi" class="form-control" placeholder="Contoh: Legal">
         </div>
         <div class="col-md-2">
           <label class="form-label small text-muted">Penyelenggara</label>
-          <input type="text" name="penyelenggara" class="form-control" placeholder="INTERNAL / Vendor">
+          <input type="text" name="penyelenggara" class="form-control" placeholder="INTERNAL">
         </div>
         <div class="col-md-2">
           <label class="form-label small text-muted">Lokasi</label>
-          <input type="text" name="lokasi" class="form-control" placeholder="Pusat / Site / Others">
+          <input type="text" name="lokasi" class="form-control" placeholder="Others / Pusat">
         </div>
         <div class="col-md-2">
           <label class="form-label small text-muted">Pelatihan</label>
           <input type="text" name="pelatihan" class="form-control" placeholder="Nama pelatihan" required>
         </div>
         <div class="col-12 d-flex justify-content-end">
-          <button type="submit" class="btn btn-primary">Simpan History Saya</button>
+          <button type="submit" class="btn btn-primary">Simpan History</button>
         </div>
-      </form>
-
-      <hr class="my-3">
-
-      <form action="{{ url_for('upload_history_excel') }}" method="POST" enctype="multipart/form-data" class="d-flex flex-wrap align-items-center gap-2">
-        <span class="small text-muted me-1">Atau upload file Excel (.xlsx) history Anda:</span>
-        <input type="file" name="excel_file" accept=".xlsx" class="form-control" style="max-width: 280px;" required>
-        <button type="submit" class="btn btn-outline-primary">Upload Excel History</button>
       </form>
     </div>
   </div>
@@ -99,6 +78,9 @@
               <th>PENYELENGGARA</th>
               <th>LOKASI</th>
               <th>PELATIHAN</th>
+              {% if not is_admin %}
+              <th style="width: 160px;">AKSI</th>
+              {% endif %}
             </tr>
           </thead>
           <tbody>
@@ -110,15 +92,70 @@
               <td>{{ row.penyelenggara or '-' }}</td>
               <td>{{ row.lokasi or '-' }}</td>
               <td>{{ row.pelatihan or '-' }}</td>
+              {% if not is_admin %}
+              <td>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-warning me-1"
+                  data-bs-toggle="modal"
+                  data-bs-target="#editHistoryModal{{ row.id }}">
+                  Edit
+                </button>
+                <form
+                  action="{{ url_for('delete_history', id=row.id) }}"
+                  method="POST"
+                  class="d-inline"
+                  onsubmit="return confirm('Hapus data history ini?');">
+                  <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+                </form>
+              </td>
+              {% endif %}
             </tr>
+
+            {% if not is_admin %}
+            <div class="modal fade" id="editHistoryModal{{ row.id }}" tabindex="-1" aria-hidden="true">
+              <div class="modal-dialog">
+                <div class="modal-content">
+                  <form action="{{ url_for('edit_history', id=row.id) }}" method="POST">
+                    <div class="modal-header">
+                      <h5 class="modal-title">Edit History Pelatihan</h5>
+                      <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                      <div class="mb-2">
+                        <label class="form-label">NRP</label>
+                        <input type="text" name="nrp" class="form-control" value="{{ row.nrp or '' }}">
+                      </div>
+                      <div class="mb-2">
+                        <label class="form-label">Fungsi</label>
+                        <input type="text" name="fungsi" class="form-control" value="{{ row.fungsi or '' }}">
+                      </div>
+                      <div class="mb-2">
+                        <label class="form-label">Penyelenggara</label>
+                        <input type="text" name="penyelenggara" class="form-control" value="{{ row.penyelenggara or '' }}">
+                      </div>
+                      <div class="mb-2">
+                        <label class="form-label">Lokasi</label>
+                        <input type="text" name="lokasi" class="form-control" value="{{ row.lokasi or '' }}">
+                      </div>
+                      <div class="mb-2">
+                        <label class="form-label">Pelatihan</label>
+                        <input type="text" name="pelatihan" class="form-control" value="{{ row.pelatihan or '' }}" required>
+                      </div>
+                    </div>
+                    <div class="modal-footer">
+                      <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                      <button type="submit" class="btn btn-primary">Simpan Perubahan</button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </div>
+            {% endif %}
             {% else %}
             <tr>
-              <td colspan="6" class="text-center text-muted py-4">
-                {% if is_admin %}
-                  Belum ada data Training History.
-                {% else %}
-                  Belum ada data Training History untuk akun {{ username }}. Silakan unggah history pelatihan Anda melalui form di atas.
-                {% endif %}
+              <td colspan="{{ 7 if not is_admin else 6 }}" class="text-center text-muted py-4">
+                Belum ada data Training History yang tampil.
               </td>
             </tr>
             {% endfor %}
