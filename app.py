@@ -75,6 +75,7 @@ def init_tables(conn):
         CREATE TABLE IF NOT EXISTS training_history (
             id INT AUTO_INCREMENT PRIMARY KEY,
             source_training_id INT NULL,
+            owner_username VARCHAR(100) DEFAULT '',
             nrp VARCHAR(50) DEFAULT '',
             nama VARCHAR(150) DEFAULT '',
             fungsi VARCHAR(120) DEFAULT '-',
@@ -105,6 +106,7 @@ def init_tables(conn):
     _add_column_if_missing(cursor, "list_training", "biaya DECIMAL(15,2) DEFAULT 0.00")
     _add_column_if_missing(cursor, "list_training", "penyelenggara VARCHAR(120) DEFAULT '-'")
     _add_column_if_missing(cursor, "list_training", "lokasi VARCHAR(120) DEFAULT '-'")
+    _add_column_if_missing(cursor, "training_history", "owner_username VARCHAR(100) DEFAULT ''")
     conn.commit()
     cursor.close()
 
@@ -137,8 +139,8 @@ def sync_completed_trainings_to_history(conn):
 
             cursor.execute("""
                 INSERT INTO training_history
-                (source_training_id, nrp, nama, fungsi, penyelenggara, lokasi, pelatihan, batch, tanggal_selesai)
-                VALUES (%s, '', '', %s, %s, %s, %s, %s, %s)
+                (source_training_id, owner_username, nrp, nama, fungsi, penyelenggara, lokasi, pelatihan, batch, tanggal_selesai)
+                VALUES (%s, '', '', '', %s, %s, %s, %s, %s, %s)
             """, (training_id, fungsi_val, penyelenggara_val, lokasi_val, pelatihan_val, batch_val, tgl_selesai_val))
 
         conn.commit()
@@ -147,6 +149,61 @@ def sync_completed_trainings_to_history(conn):
         print(f"Error syncing history: {e}")
     finally:
         cursor.close()
+
+
+def _get_current_user_identity():
+    username = str(session.get('username', '')).strip()
+    display_name = str(session.get('user_name', username)).strip()
+    nrp_session = str(session.get('nrp', '')).strip()
+
+    # Coba ambil NRP atau nama lengkap dari tabel users jika tersedia
+    conn = get_db_connection()
+    if conn:
+        cursor = conn.cursor(dictionary=True)
+        try:
+            cursor.execute("SELECT * FROM users WHERE LOWER(TRIM(username)) = LOWER(%s) LIMIT 1", (username,))
+            user_row = cursor.fetchone()
+            if user_row:
+                if not nrp_session and user_row.get('nrp'):
+                    nrp_session = str(user_row.get('nrp')).strip()
+                if user_row.get('nama') and username.lower() != 'haikal':
+                    display_name = str(user_row.get('nama')).strip()
+        except Exception:
+            pass
+        finally:
+            cursor.close()
+            conn.close()
+
+    tokens = set()
+    for val in [username, display_name, nrp_session]:
+        clean = val.strip().lower()
+        if clean:
+            tokens.add(clean)
+            # Ambil kata pertama nama depan (misal "Haikal Kent" -> "haikal")
+            first_word = clean.split()[0]
+            if len(first_word) >= 3:
+                tokens.add(first_word)
+
+    return {
+        'username': username,
+        'display_name': display_name or username,
+        'nrp': nrp_session,
+        'tokens': tokens
+    }
+
+
+def _row_belongs_to_user(row, identity):
+    owner = str(row.get('owner_username') or '').strip().lower()
+    nrp = str(row.get('nrp') or '').strip().lower()
+    nama = str(row.get('nama') or '').strip().lower()
+
+    if owner and owner in identity['tokens']:
+        return True
+    if nrp and nrp in identity['tokens']:
+        return True
+    if nama and (nama in identity['tokens'] or any(tok and tok in nama.split() for tok in identity['tokens'])):
+        return True
+    return False
 
 
 @app.route('/', methods=['GET', 'POST'])
@@ -185,7 +242,8 @@ def login():
                     session.clear()
                     session['user_id'] = user.get('id')
                     session['username'] = user.get('username')
-                    session['user_name'] = "Haikal Kent" if username.lower() == 'haikal' else user.get('username')
+                    session['user_name'] = "Haikal Kent" if username.lower() == 'haikal' else (user.get('nama') or user.get('username'))
+                    session['nrp'] = str(user.get('nrp') or '').strip()
                     session['role'] = 'HC ADMIN' if is_admin_db else 'USER'
                     return redirect(url_for('home'))
 
@@ -498,16 +556,23 @@ def history():
     if 'username' not in session:
         return redirect(url_for('login'))
 
+    admin_mode = is_admin()
+    identity = _get_current_user_identity()
     history_rows = []
+
     conn = get_db_connection()
     if conn:
         init_tables(conn)
-        if is_admin():
+        if admin_mode:
             sync_completed_trainings_to_history(conn)
         cursor = conn.cursor(dictionary=True)
         try:
             cursor.execute("SELECT * FROM training_history ORDER BY id DESC")
-            history_rows = cursor.fetchall()
+            all_rows = cursor.fetchall()
+            if admin_mode:
+                history_rows = all_rows
+            else:
+                history_rows = [r for r in all_rows if _row_belongs_to_user(r, identity)]
         except Exception as e:
             print(f"Error fetching history: {e}")
         finally:
@@ -517,23 +582,33 @@ def history():
     return render_template(
         'history.html',
         username=session.get('user_name', 'Haikal Kent'),
+        user_nrp=identity['nrp'],
         history_rows=history_rows,
-        is_admin=is_admin()
+        is_admin=admin_mode
     )
 
 
-@app.route('/history/edit/<int:id>', methods=['POST'])
-def edit_history(id):
-    if 'username' not in session or not is_admin():
-        flash('Akses ditolak! Hanya Admin yang dapat mengedit data history.', 'danger')
+@app.route('/history/add', methods=['POST'])
+def add_user_history():
+    """Memungkinkan role USER mengunggah/menambahkan history pelatihan milik dirinya sendiri."""
+    if 'username' not in session:
+        return redirect(url_for('login'))
+
+    if is_admin():
+        flash('Role HC ADMIN tidak melakukan edit/hapus/input manual baris history pelatihan yang telah dilakukan.', 'warning')
         return redirect(url_for('history'))
 
-    nrp = request.form.get('nrp', '').strip()
-    nama = request.form.get('nama', '').strip()
-    fungsi = request.form.get('fungsi', '-').strip() or '-'
-    penyelenggara = request.form.get('penyelenggara', '-').strip() or '-'
-    lokasi = request.form.get('lokasi', '-').strip() or '-'
-    pelatihan = request.form.get('pelatihan', '-').strip() or '-'
+    identity = _get_current_user_identity()
+    nrp_input = request.form.get('nrp', '').strip() or identity['nrp']
+    nama_val = identity['display_name'] or identity['username']
+    fungsi_val = request.form.get('fungsi', '-').strip() or '-'
+    penyelenggara_val = request.form.get('penyelenggara', '-').strip() or '-'
+    lokasi_val = request.form.get('lokasi', '-').strip() or '-'
+    pelatihan_val = request.form.get('pelatihan', '').strip()
+
+    if not pelatihan_val:
+        flash('Nama pelatihan wajib diisi sebelum mengunggah history.', 'warning')
+        return redirect(url_for('history'))
 
     conn = get_db_connection()
     if conn:
@@ -541,56 +616,48 @@ def edit_history(id):
         cursor = conn.cursor()
         try:
             cursor.execute("""
-                UPDATE training_history
-                SET nrp=%s, nama=%s, fungsi=%s, penyelenggara=%s, lokasi=%s, pelatihan=%s
-                WHERE id=%s
-            """, (nrp, nama, fungsi, penyelenggara, lokasi, pelatihan, id))
+                INSERT INTO training_history
+                (owner_username, nrp, nama, fungsi, penyelenggara, lokasi, pelatihan)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """, (identity['username'], nrp_input, nama_val, fungsi_val, penyelenggara_val, lokasi_val, pelatihan_val))
             conn.commit()
-            flash('Data peserta pada Training History berhasil diperbarui.', 'success')
+            flash('History pelatihan Anda berhasil diunggah!', 'success')
         except Exception as e:
             conn.rollback()
-            flash(f'Gagal mengedit data history: {str(e)}', 'danger')
+            flash(f'Gagal mengunggah history pelatihan: {str(e)}', 'danger')
         finally:
             cursor.close()
             conn.close()
 
+    return redirect(url_for('history'))
+
+
+@app.route('/history/edit/<int:id>', methods=['POST'])
+def edit_history(id):
+    # Sesuai revisi penguji: HC ADMIN tidak dapat mengedit data pelatihan yang telah dilakukan
+    flash('Akses ditolak! Data pelatihan pada Training History tidak dapat diedit.', 'danger')
     return redirect(url_for('history'))
 
 
 @app.route('/history/delete/<int:id>', methods=['POST'])
 def delete_history(id):
-    if 'username' not in session or not is_admin():
-        flash('Akses ditolak! Hanya Admin yang dapat menghapus data history.', 'danger')
-        return redirect(url_for('history'))
-
-    conn = get_db_connection()
-    if conn:
-        init_tables(conn)
-        cursor = conn.cursor()
-        try:
-            cursor.execute("DELETE FROM training_history WHERE id=%s", (id,))
-            conn.commit()
-            flash('Data pada Training History berhasil dihapus.', 'success')
-        except Exception as e:
-            conn.rollback()
-            flash(f'Gagal menghapus data history: {str(e)}', 'danger')
-        finally:
-            cursor.close()
-            conn.close()
-
+    # Sesuai revisi penguji: HC ADMIN tidak dapat menghapus data pelatihan yang telah dilakukan
+    flash('Akses ditolak! Data pelatihan pada Training History tidak dapat dihapus.', 'danger')
     return redirect(url_for('history'))
 
 
 @app.route('/history/upload-excel', methods=['POST'])
 def upload_history_excel():
-    if 'username' not in session or not is_admin():
-        flash('Akses ditolak! Hanya Admin yang dapat mengunggah Excel History.', 'danger')
-        return redirect(url_for('history'))
+    if 'username' not in session:
+        return redirect(url_for('login'))
 
     file = request.files.get('excel_file')
     if not file or not file.filename:
         flash('Pilih file Excel (.xlsx) terlebih dahulu.', 'warning')
         return redirect(url_for('history'))
+
+    admin_mode = is_admin()
+    identity = _get_current_user_identity()
 
     conn = get_db_connection()
     if not conn:
@@ -635,18 +702,26 @@ def upload_history_excel():
                     return default
                 return str(r[idx]).strip()
 
-            nrp_val = get_val(idx_nrp, '')
-            nama_val = get_val(idx_nama, '')
             fungsi_val = get_val(idx_fungsi, '-') or '-'
             penyelenggara_val = get_val(idx_penyelenggara, '-') or '-'
             lokasi_val = get_val(idx_lokasi, '-') or '-'
             pelatihan_val = get_val(idx_pelatihan, '-') or '-'
 
+            if admin_mode:
+                nrp_val = get_val(idx_nrp, '')
+                nama_val = get_val(idx_nama, '')
+                owner_val = ''
+            else:
+                # Untuk USER, history otomatis dicatat atas nama/akun user yang login
+                nrp_val = identity['nrp'] or get_val(idx_nrp, '')
+                nama_val = identity['display_name'] or identity['username']
+                owner_val = identity['username']
+
             cursor.execute("""
                 INSERT INTO training_history
-                (nrp, nama, fungsi, penyelenggara, lokasi, pelatihan)
-                VALUES (%s, %s, %s, %s, %s, %s)
-            """, (nrp_val, nama_val, fungsi_val, penyelenggara_val, lokasi_val, pelatihan_val))
+                (owner_username, nrp, nama, fungsi, penyelenggara, lokasi, pelatihan)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """, (owner_val, nrp_val, nama_val, fungsi_val, penyelenggara_val, lokasi_val, pelatihan_val))
             inserted_count += 1
 
         conn.commit()
